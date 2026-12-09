@@ -10,10 +10,12 @@ type ObjectIdRef = Annotated[
     ),
 ]
 
+SLUG_REF_PATTERN = r"^s-.{1,512}$"
+
 type SlugRef = Annotated[
     str,
     Field(
-        pattern=r"^s-.{1,512}$",
+        pattern=SLUG_REF_PATTERN,
         description="Slug ref, prefixed with 's-'",
     ),
 ]

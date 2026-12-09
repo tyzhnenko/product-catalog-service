@@ -6,6 +6,7 @@ import httpx
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
+from ...models.alias_redirect import AliasRedirect
 from ...models.bundle import Bundle
 from ...models.http_validation_error import HTTPValidationError
 from ...models.partial_bundle import PartialBundle
@@ -44,7 +45,7 @@ def _get_kwargs(
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> Bundle | PartialBundle | HTTPValidationError | None:
+) -> AliasRedirect | Bundle | PartialBundle | HTTPValidationError | None:
     if response.status_code == 200:
 
         def _parse_response_200(data: object) -> Bundle | PartialBundle:
@@ -66,6 +67,11 @@ def _parse_response(
 
         return response_200
 
+    if response.status_code == 308:
+        response_308 = AliasRedirect.from_dict(response.json())
+
+        return response_308
+
     if response.status_code == 422:
         response_422 = HTTPValidationError.from_dict(response.json())
 
@@ -79,7 +85,7 @@ def _parse_response(
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> Response[Bundle | PartialBundle | HTTPValidationError]:
+) -> Response[AliasRedirect | Bundle | PartialBundle | HTTPValidationError]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -94,7 +100,7 @@ def sync_detailed(
     *,
     client: AuthenticatedClient,
     fields: None | str | Unset = UNSET,
-) -> Response[Bundle | PartialBundle | HTTPValidationError]:
+) -> Response[AliasRedirect | Bundle | PartialBundle | HTTPValidationError]:
     """Get Bundle
 
      Get a specific bundle by ID.
@@ -114,7 +120,7 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[Bundle | PartialBundle | HTTPValidationError]
+        Response[AliasRedirect | Bundle | PartialBundle | HTTPValidationError]
     """
 
     kwargs = _get_kwargs(
@@ -136,7 +142,7 @@ def sync(
     *,
     client: AuthenticatedClient,
     fields: None | str | Unset = UNSET,
-) -> Bundle | PartialBundle | HTTPValidationError | None:
+) -> AliasRedirect | Bundle | PartialBundle | HTTPValidationError | None:
     """Get Bundle
 
      Get a specific bundle by ID.
@@ -156,7 +162,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Bundle | PartialBundle | HTTPValidationError
+        AliasRedirect | Bundle | PartialBundle | HTTPValidationError
     """
 
     return sync_detailed(
@@ -173,7 +179,7 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient,
     fields: None | str | Unset = UNSET,
-) -> Response[Bundle | PartialBundle | HTTPValidationError]:
+) -> Response[AliasRedirect | Bundle | PartialBundle | HTTPValidationError]:
     """Get Bundle
 
      Get a specific bundle by ID.
@@ -193,7 +199,7 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[Bundle | PartialBundle | HTTPValidationError]
+        Response[AliasRedirect | Bundle | PartialBundle | HTTPValidationError]
     """
 
     kwargs = _get_kwargs(
@@ -213,7 +219,7 @@ async def asyncio(
     *,
     client: AuthenticatedClient,
     fields: None | str | Unset = UNSET,
-) -> Bundle | PartialBundle | HTTPValidationError | None:
+) -> AliasRedirect | Bundle | PartialBundle | HTTPValidationError | None:
     """Get Bundle
 
      Get a specific bundle by ID.
@@ -233,7 +239,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Bundle | PartialBundle | HTTPValidationError
+        AliasRedirect | Bundle | PartialBundle | HTTPValidationError
     """
 
     return (

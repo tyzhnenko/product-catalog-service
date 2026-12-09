@@ -9,7 +9,6 @@ from src.domain.types.categories import (
     CategoryPath,
     CategoryStatus,
 )
-from src.domain.types.seo import SEO
 from src.domain.types.stores import StoreID
 from src.models.base import BaseAppDocument
 
@@ -19,7 +18,6 @@ class CategoryModel(BaseAppDocument):
     name: CategoryName
     description: CategoryDescription | None = None
     status: CategoryStatus
-    seo: SEO | None = None
     path: CategoryPath
     paths: list[str] = []
     attributes: AttributesMap
@@ -27,6 +25,8 @@ class CategoryModel(BaseAppDocument):
 
     class Settings:
         name = "categories"
+        keep_nulls = False  # `refs` must be unset, not null, when empty
+        use_revision = True  # a stale `save()` raises `RevisionIdWasChanged`; writes bypassing `save()` set a new one
         indexes: list[IndexModel] = [
             IndexModel(["store_id", "deleted_at"]),  # Optimize list queries with soft delete filtering
             IndexModel(["store_id", "path", "deleted_at"]),
@@ -36,9 +36,9 @@ class CategoryModel(BaseAppDocument):
                 name="attributes_wildcard_idx",
             ),
             IndexModel(
-                ["store_id", "seo.slug"],
+                ["store_id", "refs"],
                 unique=True,
-                partialFilterExpression={"seo.slug": {"$exists": True}, "deleted_at": None},
+                partialFilterExpression={"refs": {"$exists": True}, "deleted_at": None},
             ),
         ]
 

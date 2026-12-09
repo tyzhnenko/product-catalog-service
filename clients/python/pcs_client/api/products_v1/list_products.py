@@ -6,6 +6,7 @@ import httpx
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
+from ...models.alias_redirect import AliasRedirect
 from ...models.http_validation_error import HTTPValidationError
 from ...models.paginated_response_partial_product import PaginatedResponsePartialProduct
 from ...models.paginated_response_partial_product_with_variants import PaginatedResponsePartialProductWithVariants
@@ -110,7 +111,8 @@ def _get_kwargs(
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
 ) -> (
-    HTTPValidationError
+    AliasRedirect
+    | HTTPValidationError
     | PaginatedResponsePartialProduct
     | PaginatedResponsePartialProductWithVariants
     | PaginatedResponseProduct
@@ -161,6 +163,11 @@ def _parse_response(
 
         return response_200
 
+    if response.status_code == 308:
+        response_308 = AliasRedirect.from_dict(response.json())
+
+        return response_308
+
     if response.status_code == 422:
         response_422 = HTTPValidationError.from_dict(response.json())
 
@@ -175,7 +182,8 @@ def _parse_response(
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
 ) -> Response[
-    HTTPValidationError
+    AliasRedirect
+    | HTTPValidationError
     | PaginatedResponsePartialProduct
     | PaginatedResponsePartialProductWithVariants
     | PaginatedResponseProduct
@@ -204,7 +212,8 @@ def sync_detailed(
     fields: None | str | Unset = UNSET,
     include: None | str | Unset = UNSET,
 ) -> Response[
-    HTTPValidationError
+    AliasRedirect
+    | HTTPValidationError
     | PaginatedResponsePartialProduct
     | PaginatedResponsePartialProductWithVariants
     | PaginatedResponseProduct
@@ -263,7 +272,7 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[HTTPValidationError | PaginatedResponsePartialProduct | PaginatedResponsePartialProductWithVariants | PaginatedResponseProduct | PaginatedResponseProductWithVariants]
+        Response[AliasRedirect | HTTPValidationError | PaginatedResponsePartialProduct | PaginatedResponsePartialProductWithVariants | PaginatedResponseProduct | PaginatedResponseProductWithVariants]
     """
 
     kwargs = _get_kwargs(
@@ -302,7 +311,8 @@ def sync(
     fields: None | str | Unset = UNSET,
     include: None | str | Unset = UNSET,
 ) -> (
-    HTTPValidationError
+    AliasRedirect
+    | HTTPValidationError
     | PaginatedResponsePartialProduct
     | PaginatedResponsePartialProductWithVariants
     | PaginatedResponseProduct
@@ -362,7 +372,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        HTTPValidationError | PaginatedResponsePartialProduct | PaginatedResponsePartialProductWithVariants | PaginatedResponseProduct | PaginatedResponseProductWithVariants
+        AliasRedirect | HTTPValidationError | PaginatedResponsePartialProduct | PaginatedResponsePartialProductWithVariants | PaginatedResponseProduct | PaginatedResponseProductWithVariants
     """
 
     return sync_detailed(
@@ -396,7 +406,8 @@ async def asyncio_detailed(
     fields: None | str | Unset = UNSET,
     include: None | str | Unset = UNSET,
 ) -> Response[
-    HTTPValidationError
+    AliasRedirect
+    | HTTPValidationError
     | PaginatedResponsePartialProduct
     | PaginatedResponsePartialProductWithVariants
     | PaginatedResponseProduct
@@ -455,7 +466,7 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[HTTPValidationError | PaginatedResponsePartialProduct | PaginatedResponsePartialProductWithVariants | PaginatedResponseProduct | PaginatedResponseProductWithVariants]
+        Response[AliasRedirect | HTTPValidationError | PaginatedResponsePartialProduct | PaginatedResponsePartialProductWithVariants | PaginatedResponseProduct | PaginatedResponseProductWithVariants]
     """
 
     kwargs = _get_kwargs(
@@ -492,7 +503,8 @@ async def asyncio(
     fields: None | str | Unset = UNSET,
     include: None | str | Unset = UNSET,
 ) -> (
-    HTTPValidationError
+    AliasRedirect
+    | HTTPValidationError
     | PaginatedResponsePartialProduct
     | PaginatedResponsePartialProductWithVariants
     | PaginatedResponseProduct
@@ -552,7 +564,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        HTTPValidationError | PaginatedResponsePartialProduct | PaginatedResponsePartialProductWithVariants | PaginatedResponseProduct | PaginatedResponseProductWithVariants
+        AliasRedirect | HTTPValidationError | PaginatedResponsePartialProduct | PaginatedResponsePartialProductWithVariants | PaginatedResponseProduct | PaginatedResponseProductWithVariants
     """
 
     return (

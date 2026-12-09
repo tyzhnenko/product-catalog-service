@@ -3,16 +3,18 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Query, Security, status
 from fastapi.routing import APIRouter
 
+from src.controllers.alias_redirect import ALIAS_REDIRECT_RESPONSES
 from src.core.auth import ro_access, rw_access
 from src.core.fields import FieldsParams, sparse_response
 from src.core.pagination import PaginationParams, pagination_with_sort
 from src.core.types import PaginatedResponse
 from src.core.utils import build_attribute_filter
 from src.domain.locations import LocationsService
+from src.domain.types.aliases import AliasOldSlug
 from src.domain.types.locations import Location, LocationRef, NewLocation, PartialLocation, UpdateLocation
 from src.domain.types.stores import StoreRef
 
-router = APIRouter()
+router = APIRouter(responses=ALIAS_REDIRECT_RESPONSES)
 
 SORT_FIELDS = ("name", "created_at", "updated_at")
 SORT_KEYS = ("attr",)
@@ -121,8 +123,9 @@ async def update_location(
     location_id: LocationRef,
     update_data: UpdateLocation,
     service: Annotated[LocationsService, Depends(LocationsService)],
+    alias_old_slug: AliasOldSlug = False,
 ) -> Location:
-    updated_location = await service.update_location(store_id, location_id, update_data)
+    updated_location = await service.update_location(store_id, location_id, update_data, alias_old_slug)
     if not updated_location:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

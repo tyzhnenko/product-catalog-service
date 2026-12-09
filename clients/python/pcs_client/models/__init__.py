@@ -1,5 +1,8 @@
 """Contains all the data models used in inputs/outputs"""
 
+from .alias_group import AliasGroup
+from .alias_redirect import AliasRedirect
+from .alias_target import AliasTarget
 from .attributes_map import AttributesMap
 from .bool_attribute import BoolAttribute
 from .bundle import Bundle
@@ -47,6 +50,7 @@ from .map_of_ur_ls_attribute import MapOfURLsAttribute
 from .map_of_ur_ls_attribute_values import MapOfURLsAttributeValues
 from .map_of_uui_ds_attribute import MapOfUUIDsAttribute
 from .map_of_uui_ds_attribute_values import MapOfUUIDsAttributeValues
+from .new_alias import NewAlias
 from .new_bundle import NewBundle
 from .new_category import NewCategory
 from .new_location import NewLocation
@@ -54,6 +58,7 @@ from .new_product import NewProduct
 from .new_product_variant import NewProductVariant
 from .new_store import NewStore
 from .object_id_attribute import ObjectIdAttribute
+from .paginated_response_alias_group import PaginatedResponseAliasGroup
 from .paginated_response_bundle import PaginatedResponseBundle
 from .paginated_response_category import PaginatedResponseCategory
 from .paginated_response_location import PaginatedResponseLocation
@@ -98,6 +103,9 @@ from .validation_error_context import ValidationErrorContext
 from .variant_option import VariantOption
 
 __all__ = (
+    "AliasGroup",
+    "AliasRedirect",
+    "AliasTarget",
     "AttributesMap",
     "BoolAttribute",
     "Bundle",
@@ -145,6 +153,7 @@ __all__ = (
     "MapOfURLsAttributeValues",
     "MapOfUUIDsAttribute",
     "MapOfUUIDsAttributeValues",
+    "NewAlias",
     "NewBundle",
     "NewCategory",
     "NewLocation",
@@ -152,6 +161,7 @@ __all__ = (
     "NewProductVariant",
     "NewStore",
     "ObjectIdAttribute",
+    "PaginatedResponseAliasGroup",
     "PaginatedResponseBundle",
     "PaginatedResponseCategory",
     "PaginatedResponseLocation",

@@ -8,17 +8,16 @@ from pymongo.errors import DuplicateKeyError
 from src.core.fields import FieldSelection, projection_model, to_partial
 from src.core.pagination import PaginationParams
 from src.core.types import PaginatedResponse
-from src.core.utils import paginate, parse_ref, raise_for_duplicate_key
+from src.core.utils import paginate, raise_for_duplicate_key
+from src.domain.aliases import LOCATIONS, STORES
 from src.domain.types.locations import Location, NewLocation, PartialLocation, UpdateLocation
 from src.models.locations import LocationModel
-from src.models.stores import StoreModel
 
 
 class LocationsService:
     async def create_location(self, store_id: str, new_location: NewLocation) -> Location | None:
-        # Check if store exists
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store or store.id is None:
+        store = await STORES.resolve(store_id)
+        if store is None:
             return None
 
         location = LocationModel(
@@ -60,8 +59,8 @@ class LocationsService:
         filters: dict | None = None,
         fields: FieldSelection | None = None,
     ) -> PaginatedResponse[Location] | PaginatedResponse[PartialLocation] | None:
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store:
+        store = await STORES.resolve(store_id)
+        if store is None:
             return None
 
         query_filter = {**(filters or {}), "store_id": store.id, "deleted_at": None}
@@ -97,36 +96,22 @@ class LocationsService:
     async def get_location(
         self, store_id: str, location_id: str, fields: FieldSelection | None = None
     ) -> Location | PartialLocation | None:
-        # Check if store exists
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store:
-            return None
-
-        query = LocationModel.find({**parse_ref(location_id), "store_id": store.id, "deleted_at": None})
         if fields:
-            location = await query.project(projection_model(Location, fields.fetch_names(Location))).first_or_none()
-            return to_partial(PartialLocation, location, fields) if location else None
+            partial = await LOCATIONS.resolve(store_id, location_id, fetch=fields.fetch_names(Location))
+            return None if partial is None else to_partial(PartialLocation, partial, fields)
 
-        location = await query.first_or_none()
-        if location:
-            return Location.model_validate(location)
-        return None
+        location = await LOCATIONS.resolve(store_id, location_id)
+        return None if location is None else Location.model_validate(location)
 
     async def update_location(
         self,
         store_id: str,
         location_id: str,
         update_data: UpdateLocation,
+        alias_old_slug: bool = False,
     ) -> Location | None:
-        # Check if store exists
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store:
-            return None
-
-        location = await LocationModel.find(
-            {**parse_ref(location_id), "store_id": store.id, "deleted_at": None}
-        ).first_or_none()
-        if not location:
+        location = await LOCATIONS.resolve(store_id, location_id)
+        if location is None:
             return None
 
         if update_data.name is not None:
@@ -138,6 +123,7 @@ class LocationsService:
         if update_data.seo is not None:
             location.seo = update_data.seo
 
+        location.keep_old_slug_as_alias(alias_old_slug)
         try:
             await location.save()
         except DuplicateKeyError as exc:
@@ -145,15 +131,8 @@ class LocationsService:
         return Location.model_validate(location)
 
     async def delete_location(self, store_id: str, location_id: str) -> bool:
-        # Check if store exists
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store:
-            return False
-
-        location = await LocationModel.find(
-            {**parse_ref(location_id), "store_id": store.id, "deleted_at": None}
-        ).first_or_none()
-        if not location:
+        location = await LOCATIONS.resolve(store_id, location_id)
+        if location is None:
             return False
 
         location.deleted_at = pendulum.now()

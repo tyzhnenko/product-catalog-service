@@ -6,10 +6,11 @@ import httpx
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
+from ...models.alias_redirect import AliasRedirect
 from ...models.http_validation_error import HTTPValidationError
 from ...models.location import Location
 from ...models.update_location import UpdateLocation
-from ...types import Response
+from ...types import UNSET, Response, Unset
 
 
 def _get_kwargs(
@@ -17,8 +18,15 @@ def _get_kwargs(
     location_id: str,
     *,
     body: UpdateLocation,
+    alias_old_slug: bool | Unset = False,
 ) -> dict[str, Any]:
     headers: dict[str, Any] = {}
+
+    params: dict[str, Any] = {}
+
+    params["alias_old_slug"] = alias_old_slug
+
+    params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
     _kwargs: dict[str, Any] = {
         "method": "put",
@@ -26,6 +34,7 @@ def _get_kwargs(
             store_id=quote(str(store_id), safe=""),
             location_id=quote(str(location_id), safe=""),
         ),
+        "params": params,
     }
 
     _kwargs["json"] = body.to_dict()
@@ -38,11 +47,16 @@ def _get_kwargs(
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> HTTPValidationError | Location | None:
+) -> AliasRedirect | HTTPValidationError | Location | None:
     if response.status_code == 200:
         response_200 = Location.from_dict(response.json())
 
         return response_200
+
+    if response.status_code == 308:
+        response_308 = AliasRedirect.from_dict(response.json())
+
+        return response_308
 
     if response.status_code == 422:
         response_422 = HTTPValidationError.from_dict(response.json())
@@ -57,7 +71,7 @@ def _parse_response(
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> Response[HTTPValidationError | Location]:
+) -> Response[AliasRedirect | HTTPValidationError | Location]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -72,7 +86,8 @@ def sync_detailed(
     *,
     client: AuthenticatedClient,
     body: UpdateLocation,
-) -> Response[HTTPValidationError | Location]:
+    alias_old_slug: bool | Unset = False,
+) -> Response[AliasRedirect | HTTPValidationError | Location]:
     """Update Location
 
      Update details of a specific location by its ID for a specific store.
@@ -80,6 +95,8 @@ def sync_detailed(
     Args:
         store_id (str): Store ID or slug ref (prefixed 's-')
         location_id (str): Location ID or slug ref (prefixed 's-')
+        alias_old_slug (bool | Unset): Keep the slug this update replaces (`null` included) as an
+            alias of the entity. Default: False.
         body (UpdateLocation):
 
     Raises:
@@ -87,13 +104,14 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[HTTPValidationError | Location]
+        Response[AliasRedirect | HTTPValidationError | Location]
     """
 
     kwargs = _get_kwargs(
         store_id=store_id,
         location_id=location_id,
         body=body,
+        alias_old_slug=alias_old_slug,
     )
 
     response = client.get_httpx_client().request(
@@ -109,7 +127,8 @@ def sync(
     *,
     client: AuthenticatedClient,
     body: UpdateLocation,
-) -> HTTPValidationError | Location | None:
+    alias_old_slug: bool | Unset = False,
+) -> AliasRedirect | HTTPValidationError | Location | None:
     """Update Location
 
      Update details of a specific location by its ID for a specific store.
@@ -117,6 +136,8 @@ def sync(
     Args:
         store_id (str): Store ID or slug ref (prefixed 's-')
         location_id (str): Location ID or slug ref (prefixed 's-')
+        alias_old_slug (bool | Unset): Keep the slug this update replaces (`null` included) as an
+            alias of the entity. Default: False.
         body (UpdateLocation):
 
     Raises:
@@ -124,7 +145,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        HTTPValidationError | Location
+        AliasRedirect | HTTPValidationError | Location
     """
 
     return sync_detailed(
@@ -132,6 +153,7 @@ def sync(
         location_id=location_id,
         client=client,
         body=body,
+        alias_old_slug=alias_old_slug,
     ).parsed
 
 
@@ -141,7 +163,8 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient,
     body: UpdateLocation,
-) -> Response[HTTPValidationError | Location]:
+    alias_old_slug: bool | Unset = False,
+) -> Response[AliasRedirect | HTTPValidationError | Location]:
     """Update Location
 
      Update details of a specific location by its ID for a specific store.
@@ -149,6 +172,8 @@ async def asyncio_detailed(
     Args:
         store_id (str): Store ID or slug ref (prefixed 's-')
         location_id (str): Location ID or slug ref (prefixed 's-')
+        alias_old_slug (bool | Unset): Keep the slug this update replaces (`null` included) as an
+            alias of the entity. Default: False.
         body (UpdateLocation):
 
     Raises:
@@ -156,13 +181,14 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[HTTPValidationError | Location]
+        Response[AliasRedirect | HTTPValidationError | Location]
     """
 
     kwargs = _get_kwargs(
         store_id=store_id,
         location_id=location_id,
         body=body,
+        alias_old_slug=alias_old_slug,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)
@@ -176,7 +202,8 @@ async def asyncio(
     *,
     client: AuthenticatedClient,
     body: UpdateLocation,
-) -> HTTPValidationError | Location | None:
+    alias_old_slug: bool | Unset = False,
+) -> AliasRedirect | HTTPValidationError | Location | None:
     """Update Location
 
      Update details of a specific location by its ID for a specific store.
@@ -184,6 +211,8 @@ async def asyncio(
     Args:
         store_id (str): Store ID or slug ref (prefixed 's-')
         location_id (str): Location ID or slug ref (prefixed 's-')
+        alias_old_slug (bool | Unset): Keep the slug this update replaces (`null` included) as an
+            alias of the entity. Default: False.
         body (UpdateLocation):
 
     Raises:
@@ -191,7 +220,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        HTTPValidationError | Location
+        AliasRedirect | HTTPValidationError | Location
     """
 
     return (
@@ -200,5 +229,6 @@ async def asyncio(
             location_id=location_id,
             client=client,
             body=body,
+            alias_old_slug=alias_old_slug,
         )
     ).parsed

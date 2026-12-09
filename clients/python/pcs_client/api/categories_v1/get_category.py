@@ -6,6 +6,7 @@ import httpx
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
+from ...models.alias_redirect import AliasRedirect
 from ...models.category import Category
 from ...models.http_validation_error import HTTPValidationError
 from ...models.partial_category import PartialCategory
@@ -44,7 +45,7 @@ def _get_kwargs(
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> Category | PartialCategory | HTTPValidationError | None:
+) -> AliasRedirect | Category | PartialCategory | HTTPValidationError | None:
     if response.status_code == 200:
 
         def _parse_response_200(data: object) -> Category | PartialCategory:
@@ -66,6 +67,11 @@ def _parse_response(
 
         return response_200
 
+    if response.status_code == 308:
+        response_308 = AliasRedirect.from_dict(response.json())
+
+        return response_308
+
     if response.status_code == 422:
         response_422 = HTTPValidationError.from_dict(response.json())
 
@@ -79,7 +85,7 @@ def _parse_response(
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> Response[Category | PartialCategory | HTTPValidationError]:
+) -> Response[AliasRedirect | Category | PartialCategory | HTTPValidationError]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -94,7 +100,7 @@ def sync_detailed(
     *,
     client: AuthenticatedClient,
     fields: None | str | Unset = UNSET,
-) -> Response[Category | PartialCategory | HTTPValidationError]:
+) -> Response[AliasRedirect | Category | PartialCategory | HTTPValidationError]:
     """Get Category
 
      Retrieve details of a specific category by its ID for a specific store.
@@ -114,7 +120,7 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[Category | PartialCategory | HTTPValidationError]
+        Response[AliasRedirect | Category | PartialCategory | HTTPValidationError]
     """
 
     kwargs = _get_kwargs(
@@ -136,7 +142,7 @@ def sync(
     *,
     client: AuthenticatedClient,
     fields: None | str | Unset = UNSET,
-) -> Category | PartialCategory | HTTPValidationError | None:
+) -> AliasRedirect | Category | PartialCategory | HTTPValidationError | None:
     """Get Category
 
      Retrieve details of a specific category by its ID for a specific store.
@@ -156,7 +162,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Category | PartialCategory | HTTPValidationError
+        AliasRedirect | Category | PartialCategory | HTTPValidationError
     """
 
     return sync_detailed(
@@ -173,7 +179,7 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient,
     fields: None | str | Unset = UNSET,
-) -> Response[Category | PartialCategory | HTTPValidationError]:
+) -> Response[AliasRedirect | Category | PartialCategory | HTTPValidationError]:
     """Get Category
 
      Retrieve details of a specific category by its ID for a specific store.
@@ -193,7 +199,7 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[Category | PartialCategory | HTTPValidationError]
+        Response[AliasRedirect | Category | PartialCategory | HTTPValidationError]
     """
 
     kwargs = _get_kwargs(
@@ -213,7 +219,7 @@ async def asyncio(
     *,
     client: AuthenticatedClient,
     fields: None | str | Unset = UNSET,
-) -> Category | PartialCategory | HTTPValidationError | None:
+) -> AliasRedirect | Category | PartialCategory | HTTPValidationError | None:
     """Get Category
 
      Retrieve details of a specific category by its ID for a specific store.
@@ -233,7 +239,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Category | PartialCategory | HTTPValidationError
+        AliasRedirect | Category | PartialCategory | HTTPValidationError
     """
 
     return (

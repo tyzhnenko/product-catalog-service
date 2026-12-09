@@ -9,7 +9,6 @@ from src.domain.types.products import (
     ProductStatus,
     ProductTags,
 )
-from src.domain.types.seo import SEO
 from src.domain.types.stores import StoreID
 from src.models.base import BaseAppDocument
 
@@ -21,12 +20,13 @@ class ProductModel(BaseAppDocument):
     brand: ProductBrand | None = None
     tags: ProductTags
     status: ProductStatus
-    seo: SEO | None = None
     attributes: AttributesMap
     categories: list[CategoryID] = []
 
     class Settings:
         name = "products"
+        keep_nulls = False  # `refs` must be unset, not null, when empty
+        use_revision = True  # a stale `save()` raises `RevisionIdWasChanged`; writes bypassing `save()` set a new one
         indexes: list[IndexModel] = [
             IndexModel(["store_id", "deleted_at"]),  # Optimize list queries with soft delete filtering
             # Serve the `sort` param (created_at / name); _id is the implicit tie-breaker
@@ -37,8 +37,8 @@ class ProductModel(BaseAppDocument):
                 name="attributes_wildcard_idx",
             ),
             IndexModel(
-                ["store_id", "seo.slug"],
+                ["store_id", "refs"],
                 unique=True,
-                partialFilterExpression={"seo.slug": {"$exists": True}, "deleted_at": None},
+                partialFilterExpression={"refs": {"$exists": True}, "deleted_at": None},
             ),
         ]

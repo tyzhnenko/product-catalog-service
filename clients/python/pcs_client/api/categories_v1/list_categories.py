@@ -6,6 +6,7 @@ import httpx
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
+from ...models.alias_redirect import AliasRedirect
 from ...models.http_validation_error import HTTPValidationError
 from ...models.paginated_response_category import PaginatedResponseCategory
 from ...models.paginated_response_partial_category import PaginatedResponsePartialCategory
@@ -76,7 +77,7 @@ def _get_kwargs(
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory | None:
+) -> AliasRedirect | HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory | None:
     if response.status_code == 200:
 
         def _parse_response_200(data: object) -> PaginatedResponseCategory | PaginatedResponsePartialCategory:
@@ -98,6 +99,11 @@ def _parse_response(
 
         return response_200
 
+    if response.status_code == 308:
+        response_308 = AliasRedirect.from_dict(response.json())
+
+        return response_308
+
     if response.status_code == 422:
         response_422 = HTTPValidationError.from_dict(response.json())
 
@@ -111,7 +117,7 @@ def _parse_response(
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> Response[HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory]:
+) -> Response[AliasRedirect | HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -130,7 +136,7 @@ def sync_detailed(
     sort: None | str | Unset = UNSET,
     attrs: list[str] | Unset = UNSET,
     fields: None | str | Unset = UNSET,
-) -> Response[HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory]:
+) -> Response[AliasRedirect | HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory]:
     """List Categories
 
      Retrieve a list of all categories for a specific store.
@@ -163,7 +169,7 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory]
+        Response[AliasRedirect | HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory]
     """
 
     kwargs = _get_kwargs(
@@ -193,7 +199,7 @@ def sync(
     sort: None | str | Unset = UNSET,
     attrs: list[str] | Unset = UNSET,
     fields: None | str | Unset = UNSET,
-) -> HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory | None:
+) -> AliasRedirect | HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory | None:
     """List Categories
 
      Retrieve a list of all categories for a specific store.
@@ -226,7 +232,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory
+        AliasRedirect | HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory
     """
 
     return sync_detailed(
@@ -251,7 +257,7 @@ async def asyncio_detailed(
     sort: None | str | Unset = UNSET,
     attrs: list[str] | Unset = UNSET,
     fields: None | str | Unset = UNSET,
-) -> Response[HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory]:
+) -> Response[AliasRedirect | HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory]:
     """List Categories
 
      Retrieve a list of all categories for a specific store.
@@ -284,7 +290,7 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory]
+        Response[AliasRedirect | HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory]
     """
 
     kwargs = _get_kwargs(
@@ -312,7 +318,7 @@ async def asyncio(
     sort: None | str | Unset = UNSET,
     attrs: list[str] | Unset = UNSET,
     fields: None | str | Unset = UNSET,
-) -> HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory | None:
+) -> AliasRedirect | HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory | None:
     """List Categories
 
      Retrieve a list of all categories for a specific store.
@@ -345,7 +351,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory
+        AliasRedirect | HTTPValidationError | PaginatedResponseCategory | PaginatedResponsePartialCategory
     """
 
     return (

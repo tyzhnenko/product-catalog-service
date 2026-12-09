@@ -24,7 +24,8 @@ WORKDIR /app
 # Set environment variables
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    PATH="/app/.venv/bin:$PATH"
+    PATH="/app/.venv/bin:$PATH" \
+    PYTHONPATH=/app
 
 # Copy virtual environment from builder
 COPY --from=builder /app/.venv /app/.venv
@@ -33,6 +34,7 @@ ENV APP_SETTINGS_FILE=/app/settings.yaml
 
 # Copy application code
 COPY src/ ./src/
+COPY migrations/ ./migrations/
 COPY docker/settings.yaml ./
 
 # Copy and set up entrypoint script

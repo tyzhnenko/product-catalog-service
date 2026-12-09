@@ -8,17 +8,16 @@ from pymongo.errors import DuplicateKeyError
 from src.core.fields import FieldSelection, projection_model, to_partial
 from src.core.pagination import PaginationParams
 from src.core.types import PaginatedResponse
-from src.core.utils import paginate, parse_ref, raise_for_duplicate_key
+from src.core.utils import paginate, raise_for_duplicate_key
+from src.domain.aliases import CATEGORIES, STORES
 from src.domain.types.categories import Category, NewCategory, PartialCategory, UpdateCategory
 from src.models.categories import CategoryModel
-from src.models.stores import StoreModel
 
 
 class CategoriesService:
     async def create_category(self, store_id: str, new_category: NewCategory) -> Category | None:
-        # Check if store exists
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store or store.id is None:
+        store = await STORES.resolve(store_id)
+        if store is None:
             return None
 
         category = CategoryModel(
@@ -65,8 +64,8 @@ class CategoriesService:
         filters: dict | None = None,
         fields: FieldSelection | None = None,
     ) -> PaginatedResponse[Category] | PaginatedResponse[PartialCategory] | None:
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store:
+        store = await STORES.resolve(store_id)
+        if store is None:
             return None
 
         query_filter = {**(filters or {}), "store_id": store.id, "deleted_at": None}
@@ -102,36 +101,22 @@ class CategoriesService:
     async def get_category(
         self, store_id: str, category_id: str, fields: FieldSelection | None = None
     ) -> Category | PartialCategory | None:
-        # Check if store exists
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store:
-            return None
-
-        query = CategoryModel.find({**parse_ref(category_id), "store_id": store.id, "deleted_at": None})
         if fields:
-            category = await query.project(projection_model(Category, fields.fetch_names(Category))).first_or_none()
-            return to_partial(PartialCategory, category, fields) if category else None
+            partial = await CATEGORIES.resolve(store_id, category_id, fetch=fields.fetch_names(Category))
+            return None if partial is None else to_partial(PartialCategory, partial, fields)
 
-        category = await query.first_or_none()
-        if category:
-            return Category.model_validate(category.model_dump())
-        return None
+        category = await CATEGORIES.resolve(store_id, category_id)
+        return None if category is None else Category.model_validate(category.model_dump())
 
     async def update_category(
         self,
         store_id: str,
         category_id: str,
         update_data: UpdateCategory,
+        alias_old_slug: bool = False,
     ) -> Category | None:
-        # Check if store exists
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store:
-            return None
-
-        category = await CategoryModel.find(
-            {**parse_ref(category_id), "store_id": store.id, "deleted_at": None}
-        ).first_or_none()
-        if not category:
+        category = await CATEGORIES.resolve(store_id, category_id)
+        if category is None:
             return None
 
         # Update only fields that were explicitly set
@@ -146,6 +131,7 @@ class CategoriesService:
         for field, value in update_dict.items():
             setattr(category, field, value)
 
+        category.keep_old_slug_as_alias(alias_old_slug)
         try:
             await category.save()
         except DuplicateKeyError as exc:
@@ -153,15 +139,8 @@ class CategoriesService:
         return Category.model_validate(category.model_dump())
 
     async def delete_category(self, store_id: str, category_id: str) -> bool:
-        # Check if store exists
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store:
-            return False
-
-        category = await CategoryModel.find(
-            {**parse_ref(category_id), "store_id": store.id, "deleted_at": None}
-        ).first_or_none()
-        if not category:
+        category = await CATEGORIES.resolve(store_id, category_id)
+        if category is None:
             return False
 
         category.deleted_at = pendulum.now()
