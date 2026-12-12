@@ -21,7 +21,26 @@ services:
     volumes:
       - ./settings.yaml:/app/docker/settings.yaml:ro
     depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - catalog_network
+
+  # One-shot: applies the Beanie migrations before the app starts. The compose Mongo is standalone, so no transactions.
+  migrate:
+    image: product-catalog-service:latest
+    # Builds the connection string from the app settings, so credentials are escaped the way the app escapes them
+    entrypoint: ["python", "-m", "src.migrate"]
+    environment:
+      - APP_DB__HOST=mongodb
+      - APP_DB__USER=${MONGO_APP_USERNAME:?MONGO_APP_USERNAME is required}
+      - APP_DB__PASSWORD=${MONGO_APP_PASSWORD:?MONGO_APP_PASSWORD is required}
+      - APP_DB__AUTH_SOURCE=product_catalog
+      - APP_DB__PORT=27017
+      - APP_DB__DATABASE=product_catalog
+    depends_on:
       - mongodb
+    restart: on-failure:5 # mongodb may still be running its init scripts on the first start
     networks:
       - catalog_network
 

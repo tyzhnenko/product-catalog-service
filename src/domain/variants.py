@@ -8,7 +8,8 @@ from src.core.fields import FieldSelection, projection_model, to_partial
 from src.core.logging import logger
 from src.core.pagination import PaginationParams
 from src.core.types import PaginatedResponse
-from src.core.utils import paginate, parse_ref, raise_for_duplicate_key
+from src.core.utils import paginate, raise_for_duplicate_key
+from src.domain.aliases import PRODUCTS, VARIANTS
 from src.domain.types.locations import LocationID
 from src.domain.types.prices import LocationPriceMap
 from src.domain.types.products import ProductID
@@ -21,8 +22,6 @@ from src.domain.types.variants import (
     VariantID,
 )
 from src.models.locations import LocationModel
-from src.models.products import ProductModel
-from src.models.stores import StoreModel
 from src.models.variants import VariantModel
 
 
@@ -122,25 +121,12 @@ class VariantsService:
 
         return sanitized_location_price if sanitized_location_price else None
 
-    async def _resolve_product(self, store_id: str, product_id: str) -> ProductModel | None:
-        """Resolve the store and product refs, returning the product if both exist and are linked."""
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store or store.id is None:
-            logger.warning(f"Store not found: {store_id}")
-            return None
-
-        product = await ProductModel.find(
-            {**parse_ref(product_id), "store_id": store.id, "deleted_at": None}
-        ).first_or_none()
-        if not product:
-            logger.warning(f"Product not found or access denied: product_id={product_id}, store_id={store_id}")
-        return product
-
     async def create_variant(
         self, store_id: str, product_id: str, new_variant: NewProductVariant
     ) -> ProductVariant | None:
-        product = await self._resolve_product(store_id, product_id)
-        if not product or product.id is None:
+        product = await PRODUCTS.resolve(store_id, product_id)
+        if product is None:
+            logger.warning(f"Product or store not found: product_id={product_id}, store_id={store_id}")
             return None
 
         # Check for duplicate options within the product
@@ -205,8 +191,9 @@ class VariantsService:
         filters: dict | None = None,
         fields: FieldSelection | None = None,
     ) -> PaginatedResponse[ProductVariant] | PaginatedResponse[PartialProductVariant] | None:
-        product = await self._resolve_product(store_id, product_id)
-        if not product or product.id is None:
+        product = await PRODUCTS.resolve(store_id, product_id)
+        if product is None:
+            logger.warning(f"Product or store not found: product_id={product_id}, store_id={store_id}")
             return None
 
         query_filter = {
@@ -249,25 +236,18 @@ class VariantsService:
     async def get_variant(
         self, store_id: str, product_id: str, variant_id: str, fields: FieldSelection | None = None
     ) -> ProductVariant | PartialProductVariant | None:
-        product = await self._resolve_product(store_id, product_id)
-        if not product or product.id is None:
-            return None
-
-        query = VariantModel.find(
-            {**parse_ref(variant_id), "product_id": product.id, "store_id": product.store_id, "deleted_at": None}
-        )
         if fields:
-            variant = await query.project(
-                projection_model(ProductVariant, fields.fetch_names(ProductVariant))
-            ).first_or_none()
-            if variant:
-                return to_partial(PartialProductVariant, variant, fields)
-        else:
-            variant = await query.first_or_none()
-            if variant:
-                return ProductVariant.model_validate(variant)
-        logger.warning(f"Variant not found or access denied: variant_id={variant_id}, product_id={product_id}")
-        return None
+            partial = await VARIANTS.resolve(store_id, product_id, variant_id, fetch=fields.fetch_names(ProductVariant))
+            if partial is None:
+                logger.warning(f"Variant not found or access denied: variant_id={variant_id}, product_id={product_id}")
+                return None
+            return to_partial(PartialProductVariant, partial, fields)
+
+        variant = await VARIANTS.resolve(store_id, product_id, variant_id)
+        if variant is None:
+            logger.warning(f"Variant not found or access denied: variant_id={variant_id}, product_id={product_id}")
+            return None
+        return ProductVariant.model_validate(variant)
 
     async def update_variant(
         self,
@@ -275,17 +255,13 @@ class VariantsService:
         product_id: str,
         variant_id: str,
         update_data: UpdateProductVariant,
+        alias_old_slug: bool = False,
     ) -> ProductVariant | None:
-        product = await self._resolve_product(store_id, product_id)
-        if not product or product.id is None:
-            return None
-
-        variant = await VariantModel.find(
-            {**parse_ref(variant_id), "product_id": product.id, "store_id": product.store_id, "deleted_at": None}
-        ).first_or_none()
-        if not variant:
+        found = await VARIANTS.resolve_with_parent(store_id, product_id, variant_id)
+        if found is None:
             logger.warning(f"Variant not found or access denied: variant_id={variant_id}, product_id={product_id}")
             return None
+        product, variant = found.parent, found.doc
 
         # Update only fields that were explicitly set
         update_dict = update_data.model_dump(exclude_unset=True)
@@ -311,6 +287,7 @@ class VariantsService:
         for field, value in update_dict.items():
             setattr(variant, field, value)
 
+        variant.keep_old_slug_as_alias(alias_old_slug)
         try:
             await variant.save()
         except DuplicateKeyError as exc:
@@ -320,16 +297,11 @@ class VariantsService:
         return ProductVariant.model_validate(variant)
 
     async def delete_variant(self, store_id: str, product_id: str, variant_id: str) -> bool:
-        product = await self._resolve_product(store_id, product_id)
-        if not product or product.id is None:
-            return False
-
-        variant = await VariantModel.find(
-            {**parse_ref(variant_id), "product_id": product.id, "store_id": product.store_id, "deleted_at": None}
-        ).first_or_none()
-        if not variant:
+        found = await VARIANTS.resolve_with_parent(store_id, product_id, variant_id)
+        if found is None:
             logger.warning(f"Variant not found or access denied: variant_id={variant_id}, product_id={product_id}")
             return False
+        product, variant = found.parent, found.doc
 
         variant.deleted_at = pendulum.now()
         await variant.save()

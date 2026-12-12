@@ -4,17 +4,19 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Query, Response, Security, status
 from fastapi.routing import APIRouter
 
+from src.controllers.alias_redirect import ALIAS_REDIRECT_RESPONSES
 from src.core.auth import ro_access, rw_access
 from src.core.fields import FieldsParams, sparse_response
 from src.core.pagination import PaginationParams, pagination_with_sort
 from src.core.types import PaginatedResponse
 from src.core.utils import build_attribute_filter, build_availability_filter, build_price_search_filter, split_price
 from src.domain.products import ProductsService
+from src.domain.types.aliases import AliasOldSlug
 from src.domain.types.products import NewProduct, PartialProduct, Product, ProductRef, UpdateProduct
 from src.domain.types.stores import StoreRef
 from src.domain.types.variants import PartialProductWithVariants, ProductWithVariants
 
-router = APIRouter()
+router = APIRouter(responses=ALIAS_REDIRECT_RESPONSES)
 
 SORT_FIELDS = ("name", "status", "created_at", "updated_at")
 SORT_KEYS = ("attr",)
@@ -218,9 +220,10 @@ async def update_product(
     product_id: ProductRef,
     update_data: UpdateProduct,
     service: Annotated[ProductsService, Depends(ProductsService)],
+    alias_old_slug: AliasOldSlug = False,
 ) -> Product:
     """Update a product's information."""
-    updated_product = await service.update_product(store_id, product_id, update_data)
+    updated_product = await service.update_product(store_id, product_id, update_data, alias_old_slug)
     if not updated_product:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

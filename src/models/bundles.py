@@ -9,7 +9,6 @@ from src.domain.types.bundles import (
     BundleName,
 )
 from src.domain.types.prices import LocationPriceMap, PriceMap, RegionPriceMap
-from src.domain.types.seo import SEO
 from src.domain.types.stores import StoreID
 from src.models.base import BaseAppDocument
 
@@ -17,18 +16,20 @@ from src.models.base import BaseAppDocument
 class BundleModel(BaseAppDocument):
     store_id: StoreID
     name: BundleName
-    description: BundleDescription | None
-    components: BundleComponents | None
+    # Nullable fields default to None: `keep_nulls = False` leaves them out of the stored document
+    description: BundleDescription | None = None
+    components: BundleComponents | None = None
     attributes: AttributesMap
-    categories: BundleCategories | None
-    price: PriceMap | None
-    location_price: LocationPriceMap | None
-    region_price: RegionPriceMap | None
+    categories: BundleCategories | None = None
+    price: PriceMap | None = None
+    location_price: LocationPriceMap | None = None
+    region_price: RegionPriceMap | None = None
     images: BundleImages | None = None
-    seo: SEO | None = None
 
     class Settings:
         name = "bundles"
+        keep_nulls = False  # `refs` must be unset, not null, when empty
+        use_revision = True  # a stale `save()` raises `RevisionIdWasChanged`; writes bypassing `save()` set a new one
         indexes: list[IndexModel] = [
             IndexModel(["store_id", "deleted_at"]),
             # Serve the `sort` param (created_at / name); _id is the implicit tie-breaker
@@ -51,8 +52,8 @@ class BundleModel(BaseAppDocument):
                 name="region_price_wildcard_idx",
             ),
             IndexModel(
-                ["store_id", "seo.slug"],
+                ["store_id", "refs"],
                 unique=True,
-                partialFilterExpression={"seo.slug": {"$exists": True}, "deleted_at": None},
+                partialFilterExpression={"refs": {"$exists": True}, "deleted_at": None},
             ),
         ]

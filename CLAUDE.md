@@ -59,9 +59,13 @@ API-key based, via `x-api-key` header (`src/core/auth.py`). Two dependency funct
 ### Reference docs
 - Attribute or price types, or the `attrs=` / `price=` filters: read `docs/attributes-and-filtering.md`.
 - Pagination cursors, `sort=`, `SORT_FIELDS` / `SORT_KEYS`: read `docs/pagination-and-sorting.md`.
+- Refs, slugs and aliases, resolving a path (`EntityKind.resolve`, `AliasHit`, the 308) or the `/aliases` endpoints: read `docs/refs-and-aliases.md`.
 
 ### Soft deletes and store scoping
-All documents extend `BaseAppDocument` (`src/models/base.py`) with `created_at`/`updated_at`/`deleted_at`. Deletes set `deleted_at` rather than removing the row; every query filters `deleted_at: None`. Most resources (products, variants, bundles) are scoped under a `store_id` and every service method re-checks the parent store exists (and isn't soft-deleted) before touching the resource — follow this pattern for new store-scoped resources rather than trusting the path param alone.
+All documents extend `BaseAppDocument` (`src/models/base.py`) with `created_at`/`updated_at`/`deleted_at`. Deletes set `deleted_at` rather than removing the row; every query filters `deleted_at: None`. Most resources (products, variants, bundles) are scoped under a `store_id` and every service method re-checks the parent store exists (and isn't soft-deleted) before touching the resource, by resolving its whole path through the resolver (see `docs/refs-and-aliases.md`) — follow this pattern for new store-scoped resources rather than trusting the path param alone. Models use Beanie revisions (`use_revision`): any write that bypasses `save()` must set a new `revision_id` (see `soft_delete_update`), and a stale `save()` gives a 409.
+
+### Migrations
+Schema changes that touch existing data are Beanie free-fall migrations in `migrations/`, applied with `beanie migrate` (no transactions: the compose Mongo is standalone, so write them re-runnable). The compose `migrate` service is a one-shot (`python -m src.migrate`, building the connection string from the app settings like the app does) that the app waits for via `service_completed_successfully`. The first migration fills `refs` from `seo.slug` and swaps the old unique `seo.slug` indexes for the `refs` ones.
 
 ### FastAPI lifespan composition
 `src/core/types.py::FastAPIServices` lets independent modules register their own async lifespan context managers (currently just Beanie/Mongo init in `src/db.py::use_beanie`) which get combined into one `AsyncExitStack`-based lifespan in `build_combined_lifespan()`. Add new startup/shutdown resources (caches, other clients) by registering a lifespan here rather than hand-rolling FastAPI `@app.on_event`.

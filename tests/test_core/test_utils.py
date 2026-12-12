@@ -388,10 +388,7 @@ class TestParseRef:
         assert parse_ref(str(object_id)) == {"_id": object_id}
 
     def test_slug_ref(self):
-        assert parse_ref("s-my-product") == {"seo.slug": "my-product"}
-
-    def test_slug_ref_custom_field(self):
-        assert parse_ref("s-my-variant", slug_field="options.slug") == {"options.slug": "my-variant"}
+        assert parse_ref("s-my-product") == {"refs": "s-my-product"}
 
     def test_invalid_ref_raises_value_error(self):
         with pytest.raises(ValueError, match="Invalid reference"):

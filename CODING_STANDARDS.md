@@ -17,3 +17,7 @@ Flag: a free function that takes one object as its first argument and reads only
 ## Precise types for known shapes
 
 Annotate the narrowest type a value actually has, for example `dict[str, str | PydanticObjectId]` rather than `dict[str, Any]` when keys and value types are known. Name the type once it appears in three or more signatures. `Any` stays for genuinely open shapes, such as Mongo update pipelines and attribute maps.
+
+When a result's type depends on which object or argument produced it, let the checker see that: a generic class whose type parameters are inferred from its constructor arguments (like the kinds in `src/domain/aliases.py`), or `@overload`s. Check a new generic API's inferred types with `reveal_type` under mypy. A `cast` is only for a runtime invariant the checker can't follow, and a comment names that invariant.
+
+Flag: `Any` on a document, schema or id; a list or tuple of mixed domain objects the caller unpacks by position; a `cast` without a comment naming its invariant.

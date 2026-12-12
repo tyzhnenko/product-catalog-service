@@ -3,11 +3,13 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Security, status
 from fastapi.routing import APIRouter
 
+from src.controllers.alias_redirect import ALIAS_REDIRECT_RESPONSES
 from src.core.auth import ro_access, rw_access
 from src.core.fields import FieldsParams, sparse_response
 from src.core.pagination import PaginationParams, pagination_with_sort
 from src.core.types import PaginatedResponse
 from src.domain.stores import StoresService
+from src.domain.types.aliases import AliasOldSlug
 from src.domain.types.stores import NewStore, PartialStore, Store, StoreRef, UpdateStore
 
 router = APIRouter()
@@ -53,6 +55,7 @@ async def create_store(
     description="Retrieve a store by its unique identifier.",
     operation_id="get_store",
     dependencies=[Security(ro_access)],
+    responses=ALIAS_REDIRECT_RESPONSES,
     response_model=sparse_response(Store, PartialStore),
     response_model_exclude_unset=True,
 )
@@ -76,13 +79,15 @@ async def get_store(
     description="Update an existing store's information.",
     operation_id="update_store",
     dependencies=[Security(rw_access)],
+    responses=ALIAS_REDIRECT_RESPONSES,
 )
 async def update_store(
     store_id: StoreRef,
     update_data: UpdateStore,
     service: Annotated[StoresService, Depends(StoresService)],
+    alias_old_slug: AliasOldSlug = False,
 ):
-    updated_store = await service.update_store(store_id, update_data)
+    updated_store = await service.update_store(store_id, update_data, alias_old_slug)
     if not updated_store:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -98,6 +103,7 @@ async def update_store(
     description="Delete a store by its unique identifier.",
     operation_id="delete_store",
     dependencies=[Security(rw_access)],
+    responses=ALIAS_REDIRECT_RESPONSES,
 )
 async def delete_store(
     store_id: StoreRef,

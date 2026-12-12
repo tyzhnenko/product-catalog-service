@@ -10,7 +10,8 @@ from src.core.fields import FieldSelection, projection_model, to_partial
 from src.core.logging import logger
 from src.core.pagination import PaginationParams
 from src.core.types import PaginatedResponse
-from src.core.utils import paginate, parse_ref, raise_for_duplicate_key
+from src.core.utils import paginate, raise_for_duplicate_key
+from src.domain.aliases import PRODUCTS, STORES
 from src.domain.types.categories import CategoryID
 from src.domain.types.products import (
     NewProduct,
@@ -22,9 +23,9 @@ from src.domain.types.products import (
 )
 from src.domain.types.stores import StoreID
 from src.domain.types.variants import PartialProductWithVariants, ProductVariant, ProductWithVariants
+from src.models.base import soft_delete_update
 from src.models.categories import CategoryModel
 from src.models.products import ProductModel
-from src.models.stores import StoreModel
 from src.models.variants import VariantModel
 
 
@@ -82,9 +83,8 @@ class ProductsService:
         return target_cls.model_validate({**product.model_dump(exclude_unset=True), "variants": variants})
 
     async def create_product(self, store_id: str, new_product: NewProduct) -> Product | None:
-        # Check if store exists
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store or store.id is None:
+        store = await STORES.resolve(store_id)
+        if store is None:
             logger.warning(f"Store not found: {store_id}")
             return None
 
@@ -142,8 +142,8 @@ class ProductsService:
         fields: FieldSelection | None = None,
         include_variants: bool = False,
     ) -> PaginatedResponse[Product] | PaginatedResponse[PartialProduct] | None:
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store:
+        store = await STORES.resolve(store_id)
+        if store is None:
             logger.warning(f"Store not found: {store_id}")
             return None
 
@@ -211,31 +211,30 @@ class ProductsService:
         fields: FieldSelection | None = None,
         include_variants: bool = False,
     ) -> Product | PartialProduct | None:
-        # Check if store exists
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store:
-            logger.warning(f"Store not found: {store_id}")
-            return None
-
-        query = ProductModel.find({**parse_ref(product_id), "store_id": store.id, "deleted_at": None})
-        product: Product | PartialProduct | None = None
+        product: Product | PartialProduct
         if fields:
-            doc = await query.project(projection_model(Product, fields.fetch_names(Product))).first_or_none()
-            if doc:
-                product = to_partial(PartialProduct, doc, fields)
+            # `store_id` is only for the variants: `to_partial` drops it unless selected
+            partial = await PRODUCTS.resolve(
+                store_id, product_id, fetch=fields.fetch_names(Product, extra=["store_id"])
+            )
+            if partial is None:
+                logger.warning(f"Product not found or access denied: product_id={product_id}, store_id={store_id}")
+                return None
+            product = to_partial(PartialProduct, partial, fields)
+            # a projection model always has the `store_id` it was asked to fetch
+            owner_id = cast(StoreID, dict(partial)["store_id"])
         else:
-            doc = await query.first_or_none()
-            if doc:
-                product = Product.model_validate(doc)
-
-        if product is None:
-            logger.warning(f"Product not found or access denied: product_id={product_id}, store_id={store_id}")
-            return None
+            doc = await PRODUCTS.resolve(store_id, product_id)
+            if doc is None:
+                logger.warning(f"Product not found or access denied: product_id={product_id}, store_id={store_id}")
+                return None
+            product = Product.model_validate(doc)
+            owner_id = doc.store_id
 
         if not include_variants:
             return product
 
-        variants_by_product = await self._fetch_variants_by_product(cast(StoreID, store.id), [product.id])
+        variants_by_product = await self._fetch_variants_by_product(owner_id, [product.id])
         return self._with_variants(product, variants_by_product.get(product.id, []))
 
     async def update_product(
@@ -243,19 +242,13 @@ class ProductsService:
         store_id: str,
         product_id: str,
         update_data: UpdateProduct,
+        alias_old_slug: bool = False,
     ) -> Product | None:
-        # Check if store exists
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store:
-            logger.warning(f"Store not found: {store_id}")
-            return None
-
-        product = await ProductModel.find(
-            {**parse_ref(product_id), "store_id": store.id, "deleted_at": None}
-        ).first_or_none()
-        if not product:
+        found = await PRODUCTS.resolve_with_parent(store_id, product_id)
+        if found is None:
             logger.warning(f"Product not found or access denied: product_id={product_id}, store_id={store_id}")
             return None
+        store, product = found.parent, found.doc
 
         # Update only fields that were explicitly set
         update_dict = update_data.model_dump(exclude_unset=True)
@@ -269,6 +262,7 @@ class ProductsService:
         for field, value in update_dict.items():
             setattr(product, field, value)
 
+        product.keep_old_slug_as_alias(alias_old_slug)
         try:
             await product.save()
         except DuplicateKeyError as exc:
@@ -277,24 +271,17 @@ class ProductsService:
         return Product.model_validate(product)
 
     async def delete_product(self, store_id: str, product_id: str) -> bool:
-        # Check if store exists
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store:
-            logger.warning(f"Store not found: {store_id}")
-            return False
-
-        product = await ProductModel.find(
-            {**parse_ref(product_id), "store_id": store.id, "deleted_at": None}
-        ).first_or_none()
-        if not product:
+        found = await PRODUCTS.resolve_with_parent(store_id, product_id)
+        if found is None:
             logger.warning(f"Product not found or access denied: product_id={product_id}, store_id={store_id}")
             return False
+        store, product = found.parent, found.doc
 
         now = pendulum.now()
 
         # Soft delete all variants of this product
         variants_result = await VariantModel.find({"product_id": product.id, "deleted_at": None}).update_many(
-            {"$set": {"deleted_at": now}}
+            soft_delete_update(now)
         )
         logger.info(f"Soft deleted {getattr(variants_result, 'modified_count', 0)} variants for product {product_id}")
 

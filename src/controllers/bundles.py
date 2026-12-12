@@ -3,16 +3,18 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Query, Response, Security, status
 from fastapi.routing import APIRouter
 
+from src.controllers.alias_redirect import ALIAS_REDIRECT_RESPONSES
 from src.core.auth import ro_access, rw_access
 from src.core.fields import FieldsParams, sparse_response
 from src.core.pagination import PaginationParams, pagination_with_sort
 from src.core.types import PaginatedResponse
 from src.core.utils import build_attribute_filter, build_price_search_filter, split_price
 from src.domain.bundles import BundlesService
+from src.domain.types.aliases import AliasOldSlug
 from src.domain.types.bundles import Bundle, BundleRef, NewBundle, PartialBundle, UpdateBundle
 from src.domain.types.stores import StoreRef
 
-router = APIRouter()
+router = APIRouter(responses=ALIAS_REDIRECT_RESPONSES)
 
 SORT_FIELDS = ("name", "created_at", "updated_at")
 SORT_KEYS = ("attr", "price", "region", "loc")
@@ -146,9 +148,10 @@ async def update_bundle(
     bundle_id: BundleRef,
     update_data: UpdateBundle,
     service: Annotated[BundlesService, Depends(BundlesService)],
+    alias_old_slug: AliasOldSlug = False,
 ) -> Bundle:
     """Update a bundle's information."""
-    updated_bundle = await service.update_bundle(store_id, bundle_id, update_data)
+    updated_bundle = await service.update_bundle(store_id, bundle_id, update_data, alias_old_slug)
     if not updated_bundle:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

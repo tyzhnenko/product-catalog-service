@@ -24,6 +24,7 @@ from src.core.sorting import (
     valid_segment,
 )
 from src.core.types import PaginatedResponse
+from src.models.base import SLUG_PREFIX
 
 DocT = TypeVar("DocT", bound=Document)
 T = TypeVar("T")
@@ -57,15 +58,15 @@ def split_path(path: str) -> list[str]:
     )
 
 
-def parse_ref(ref: str, slug_field: str = "seo.slug") -> dict[str, Any]:
+def parse_ref(ref: str) -> dict[str, str | PydanticObjectId]:
     """Resolve a path-param ref to a Mongo filter clause.
 
-    A value prefixed with 's-' is treated as a slug lookup on `slug_field`; anything else is
-    parsed as an ObjectId. A 24-hex-char ObjectId can never start with 's-', so the two forms
-    are unambiguous.
+    A value with the `SLUG_PREFIX` is looked up in the document's `refs` array (which holds `s-{slug}`);
+    anything else is parsed as an ObjectId. A 24-hex-char ObjectId can never start with that prefix, so the
+    two forms are unambiguous.
     """
-    if ref.startswith("s-"):
-        return {slug_field: ref[2:]}
+    if ref.startswith(SLUG_PREFIX):
+        return {"refs": ref}
     try:
         return {"_id": PydanticObjectId(ref)}
     except InvalidId:
@@ -74,6 +75,9 @@ def parse_ref(ref: str, slug_field: str = "seo.slug") -> dict[str, Any]:
 
 def raise_for_duplicate_key(exc: DuplicateKeyError) -> NoReturn:
     key_pattern = (exc.details or {}).get("keyPattern", {})
+    if "refs" in key_pattern:  # `refs` is internal: a slug (or alias) already held by another entity
+        detail = "Slug is already in use as a slug or alias of another entity"
+        raise HTTPException(status_code=409, detail=detail) from exc
     fields = ", ".join(key_pattern.keys()) or "unknown field"
     raise HTTPException(status_code=409, detail=f"Duplicate value for: {fields}") from exc
 

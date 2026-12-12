@@ -3,7 +3,6 @@ from pymongo import IndexModel
 from src.domain.types.attributes import AttributesMap
 from src.domain.types.prices import LocationPriceMap, PriceMap, RegionPriceMap
 from src.domain.types.products import ProductID
-from src.domain.types.seo import SEO
 from src.domain.types.stores import StoreID
 from src.domain.types.variants import (
     VariantEAN,
@@ -22,21 +21,23 @@ class VariantModel(BaseAppDocument):
     store_id: StoreID
     product_id: ProductID
     title: VariantTitle
-    sku: VariantSKU | None
-    upc: VariantUPC | None
-    ean: VariantEAN | None
-    jan: VariantJAN | None
-    isbn: VariantISBN | None
+    # Nullable fields default to None: `keep_nulls = False` leaves them out of the stored document
+    sku: VariantSKU | None = None
+    upc: VariantUPC | None = None
+    ean: VariantEAN | None = None
+    jan: VariantJAN | None = None
+    isbn: VariantISBN | None = None
     attributes: AttributesMap
     options: VariantOptions
-    price: PriceMap | None
-    location_price: LocationPriceMap | None
-    region_price: RegionPriceMap | None
+    price: PriceMap | None = None
+    location_price: LocationPriceMap | None = None
+    region_price: RegionPriceMap | None = None
     images: VariantImages | None = None
-    seo: SEO | None = None
 
     class Settings:
         name = "variants"
+        keep_nulls = False  # `refs` must be unset, not null, when empty
+        use_revision = True  # a stale `save()` raises `RevisionIdWasChanged`; writes bypassing `save()` set a new one
         indexes: list[IndexModel] = [
             IndexModel(["store_id", "product_id", "deleted_at"]),
             # Serve the `sort` param (created_at / title); _id is the implicit tie-breaker
@@ -59,8 +60,8 @@ class VariantModel(BaseAppDocument):
                 name="region_price_wildcard_idx",
             ),
             IndexModel(
-                ["store_id", "product_id", "seo.slug"],
+                ["store_id", "product_id", "refs"],
                 unique=True,
-                partialFilterExpression={"seo.slug": {"$exists": True}, "deleted_at": None},
+                partialFilterExpression={"refs": {"$exists": True}, "deleted_at": None},
             ),
         ]

@@ -34,3 +34,14 @@ def app_settings() -> Settings:
     from src.settings import load_settings
 
     return load_settings()
+
+
+@pytest.fixture
+def raw_db(app_settings: Settings):
+    """Yield the app's database through a plain client, to read documents the way they are stored."""
+    from pymongo import MongoClient
+
+    db = app_settings.db
+    client: MongoClient[dict[str, typing.Any]] = MongoClient(db.host, db.port)
+    yield client[db.database]
+    client.close()

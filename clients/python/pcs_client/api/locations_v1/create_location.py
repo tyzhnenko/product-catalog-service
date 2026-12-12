@@ -6,6 +6,7 @@ import httpx
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
+from ...models.alias_redirect import AliasRedirect
 from ...models.http_validation_error import HTTPValidationError
 from ...models.location import Location
 from ...models.new_location import NewLocation
@@ -36,11 +37,16 @@ def _get_kwargs(
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> HTTPValidationError | Location | None:
+) -> AliasRedirect | HTTPValidationError | Location | None:
     if response.status_code == 200:
         response_200 = Location.from_dict(response.json())
 
         return response_200
+
+    if response.status_code == 308:
+        response_308 = AliasRedirect.from_dict(response.json())
+
+        return response_308
 
     if response.status_code == 422:
         response_422 = HTTPValidationError.from_dict(response.json())
@@ -55,7 +61,7 @@ def _parse_response(
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> Response[HTTPValidationError | Location]:
+) -> Response[AliasRedirect | HTTPValidationError | Location]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -69,7 +75,7 @@ def sync_detailed(
     *,
     client: AuthenticatedClient,
     body: NewLocation,
-) -> Response[HTTPValidationError | Location]:
+) -> Response[AliasRedirect | HTTPValidationError | Location]:
     """Create Location
 
      Create a new location for a specific store.
@@ -83,7 +89,7 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[HTTPValidationError | Location]
+        Response[AliasRedirect | HTTPValidationError | Location]
     """
 
     kwargs = _get_kwargs(
@@ -103,7 +109,7 @@ def sync(
     *,
     client: AuthenticatedClient,
     body: NewLocation,
-) -> HTTPValidationError | Location | None:
+) -> AliasRedirect | HTTPValidationError | Location | None:
     """Create Location
 
      Create a new location for a specific store.
@@ -117,7 +123,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        HTTPValidationError | Location
+        AliasRedirect | HTTPValidationError | Location
     """
 
     return sync_detailed(
@@ -132,7 +138,7 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient,
     body: NewLocation,
-) -> Response[HTTPValidationError | Location]:
+) -> Response[AliasRedirect | HTTPValidationError | Location]:
     """Create Location
 
      Create a new location for a specific store.
@@ -146,7 +152,7 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[HTTPValidationError | Location]
+        Response[AliasRedirect | HTTPValidationError | Location]
     """
 
     kwargs = _get_kwargs(
@@ -164,7 +170,7 @@ async def asyncio(
     *,
     client: AuthenticatedClient,
     body: NewLocation,
-) -> HTTPValidationError | Location | None:
+) -> AliasRedirect | HTTPValidationError | Location | None:
     """Create Location
 
      Create a new location for a specific store.
@@ -178,7 +184,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        HTTPValidationError | Location
+        AliasRedirect | HTTPValidationError | Location
     """
 
     return (

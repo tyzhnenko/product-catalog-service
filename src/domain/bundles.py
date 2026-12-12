@@ -8,7 +8,8 @@ from src.core.fields import FieldSelection, projection_model, to_partial
 from src.core.logging import logger
 from src.core.pagination import PaginationParams
 from src.core.types import PaginatedResponse
-from src.core.utils import paginate, parse_ref, raise_for_duplicate_key
+from src.core.utils import paginate, raise_for_duplicate_key
+from src.domain.aliases import BUNDLES, STORES
 from src.domain.types.bundles import Bundle, NewBundle, PartialBundle, UpdateBundle
 from src.domain.types.categories import CategoryID
 from src.domain.types.locations import LocationID
@@ -18,7 +19,6 @@ from src.domain.types.variants import VariantID
 from src.models.bundles import BundleModel
 from src.models.categories import CategoryModel
 from src.models.locations import LocationModel
-from src.models.stores import StoreModel
 from src.models.variants import VariantModel
 
 
@@ -117,9 +117,8 @@ class BundlesService:
             The created Bundle object, or None if the store doesn't exist.
 
         """
-        # Check if store exists
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store or store.id is None:
+        store = await STORES.resolve(store_id)
+        if store is None:
             logger.warning(f"Store not found: {store_id}")
             return None
 
@@ -184,8 +183,8 @@ class BundlesService:
         fields: FieldSelection | None = None,
     ) -> PaginatedResponse[Bundle] | PaginatedResponse[PartialBundle] | None:
         """List all non-deleted bundles for a specific store."""
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store:
+        store = await STORES.resolve(store_id)
+        if store is None:
             logger.warning(f"Store not found: {store_id}")
             return None
 
@@ -231,29 +230,25 @@ class BundlesService:
             The Bundle object if found and belongs to the store, None otherwise.
 
         """
-        # Check if store exists
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store:
-            logger.warning(f"Store not found: {store_id}")
-            return None
-
-        query = BundleModel.find({**parse_ref(bundle_id), "store_id": store.id, "deleted_at": None})
         if fields:
-            bundle = await query.project(projection_model(Bundle, fields.fetch_names(Bundle))).first_or_none()
-            if bundle:
-                return to_partial(PartialBundle, bundle, fields)
-        else:
-            bundle = await query.first_or_none()
-            if bundle:
-                return Bundle.model_validate(bundle.model_dump())
-        logger.warning(f"Bundle not found or access denied: bundle_id={bundle_id}, store_id={store_id}")
-        return None
+            partial = await BUNDLES.resolve(store_id, bundle_id, fetch=fields.fetch_names(Bundle))
+            if partial is None:
+                logger.warning(f"Bundle not found or access denied: bundle_id={bundle_id}, store_id={store_id}")
+                return None
+            return to_partial(PartialBundle, partial, fields)
+
+        bundle = await BUNDLES.resolve(store_id, bundle_id)
+        if bundle is None:
+            logger.warning(f"Bundle not found or access denied: bundle_id={bundle_id}, store_id={store_id}")
+            return None
+        return Bundle.model_validate(bundle.model_dump())
 
     async def update_bundle(
         self,
         store_id: str,
         bundle_id: str,
         update_data: UpdateBundle,
+        alias_old_slug: bool = False,
     ) -> Bundle | None:
         """Update an existing bundle's information.
 
@@ -261,23 +256,17 @@ class BundlesService:
             store_id: The UUID or slug ref of the store.
             bundle_id: The UUID or slug ref of the bundle to update.
             update_data: The partial bundle data to update.
+            alias_old_slug: Keep the slug this update replaces as an alias of the bundle.
 
         Returns:
             The updated Bundle object, or None if not found or access denied.
 
         """
-        # Check if store exists
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store:
-            logger.warning(f"Store not found: {store_id}")
-            return None
-
-        bundle = await BundleModel.find(
-            {**parse_ref(bundle_id), "store_id": store.id, "deleted_at": None}
-        ).first_or_none()
-        if not bundle:
+        found = await BUNDLES.resolve_with_parent(store_id, bundle_id)
+        if found is None:
             logger.warning(f"Bundle not found or access denied: bundle_id={bundle_id}, store_id={store_id}")
             return None
+        store, bundle = found.parent, found.doc
 
         # Update only fields that were explicitly set
         update_dict = update_data.model_dump(exclude_unset=True)
@@ -303,6 +292,7 @@ class BundlesService:
         for field, value in update_dict.items():
             setattr(bundle, field, value)
 
+        bundle.keep_old_slug_as_alias(alias_old_slug)
         try:
             await bundle.save()
         except DuplicateKeyError as exc:
@@ -321,18 +311,11 @@ class BundlesService:
             True if the bundle was successfully deleted, False otherwise.
 
         """
-        # Check if store exists
-        store = await StoreModel.find({**parse_ref(store_id), "deleted_at": None}).first_or_none()
-        if not store:
-            logger.warning(f"Store not found: {store_id}")
-            return False
-
-        bundle = await BundleModel.find(
-            {**parse_ref(bundle_id), "store_id": store.id, "deleted_at": None}
-        ).first_or_none()
-        if not bundle:
+        found = await BUNDLES.resolve_with_parent(store_id, bundle_id)
+        if found is None:
             logger.warning(f"Bundle not found or access denied: bundle_id={bundle_id}, store_id={store_id}")
             return False
+        store, bundle = found.parent, found.doc
 
         bundle.deleted_at = pendulum.now()
         await bundle.save()
