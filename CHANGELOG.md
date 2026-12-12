@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.0](https://github.com/tyzhnenko/product-catalog-service/compare/v0.12.1...v0.13.0) (2026-12-12)
+
+
+### Features
+
+* add aliases with 308 redirects to the canonical ref ([#101](https://github.com/tyzhnenko/product-catalog-service/issues/101)) ([560e40d](https://github.com/tyzhnenko/product-catalog-service/commit/560e40d1a45068ddc7f7b0892dc0440fb886b076))
+
+
+### Chores
+
+* add coding standards, move reference docs out of CLAUDE.md, fix just recipes ([bce142d](https://github.com/tyzhnenko/product-catalog-service/commit/bce142d9b5a59d33593e5d2d7379d1a18cb0d2b2))
+
 ## [0.12.1](https://github.com/tyzhnenko/product-catalog-service/compare/v0.12.0...v0.12.1) (2026-11-13)
 
 
