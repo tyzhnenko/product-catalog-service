@@ -27,7 +27,7 @@ async def list_store_aliases(
 ) -> PaginatedResponse[AliasGroup]:
     """List the stores that have at least one Alias."""
     result = await service.list_groups(STORES, [], pagination)
-    if result is None:
+    if result is None:  # pragma: no cover - stores have no parent scope to miss; kept like the sibling routes
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Store not found")
     return result
 

@@ -167,6 +167,13 @@ class TestAliasOnTheEntitySegment:
 class TestFieldsOnTheEntitySegment:
     """A `fields=` read tells a Slug from an Alias even when the selection leaves `seo` out."""
 
+    def test_unknown_entity_returns_404(self, scope, kind):
+        make(scope, kind, "current")
+        query = f"?fields={label(kind)}"
+
+        assert request(scope, "GET", scope.url(kind, "/s-missing") + query).status_code == 404
+        assert request(scope, "GET", scope.url(kind, f"/{ObjectId()}") + query).status_code == 404
+
     def test_selection_without_seo_through_a_slug_alias_redirects(self, scope, kind, raw_db):
         entity = make(scope, kind, "current")
         add_alias(raw_db, kind, entity["id"], "s-old")

@@ -162,6 +162,13 @@ class TestPutAlias:
         assert put_alias(scope, kind, "s-old", "s-missing").status_code == 404
         assert put_alias(scope, kind, "s-old", str(ObjectId())).status_code == 404
 
+    def test_unknown_parent_returns_404(self, scope, scoped_kind):
+        make(scope, scoped_kind, "current")
+        broken = alias_url(scope, scoped_kind, "/s-old").replace(scope.store, str(ObjectId()))
+
+        assert scope.api_client.put(broken, json={"target": "s-current"}).status_code == 404
+        assert group(scope, scoped_kind, "s-current").json()["aliases"] == []
+
     @pytest.mark.parametrize("alias", ["s-", "x" * 30, "s-" + "a" * 513, "abc"])
     def test_malformed_alias_returns_422(self, scope, kind, alias):
         make(scope, kind, "current")
@@ -209,6 +216,14 @@ class TestDeleteAlias:
         assert scope.api_client.delete(alias_url(scope, kind, "/s-current")).status_code == 404
         assert scope.api_client.delete(alias_url(scope, kind, f"/{entity['id']}")).status_code == 404
         assert group(scope, kind, "s-current").status_code == 200
+
+    def test_unknown_parent_returns_404(self, scope, scoped_kind):
+        make(scope, scoped_kind, "current")
+        put_alias(scope, scoped_kind, "s-old", "s-current")
+        broken = alias_url(scope, scoped_kind, "/s-old").replace(scope.store, str(ObjectId()))
+
+        assert scope.api_client.delete(broken).status_code == 404
+        assert group(scope, scoped_kind, "s-current").json()["aliases"] == ["s-old"]
 
 
 class TestAliasWrites:

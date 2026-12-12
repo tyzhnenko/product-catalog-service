@@ -109,3 +109,7 @@ ignore = [
 
 [tool.mypy]
 python_version = "3.14"
+
+[tool.coverage.report]
+# Script entry points run only as `python -m`, never under the test suite
+exclude_also = ['if __name__ == "__main__":']
