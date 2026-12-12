@@ -4,7 +4,7 @@
 import pytest
 from bson import ObjectId
 
-from tests.test_endpoints.test_refs import KINDS, Kind, Scope
+from test_endpoints.test_refs import KINDS, Kind, Scope
 
 
 @pytest.fixture

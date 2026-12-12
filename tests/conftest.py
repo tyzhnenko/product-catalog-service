@@ -42,6 +42,6 @@ def raw_db(app_settings: Settings):
     from pymongo import MongoClient
 
     db = app_settings.db
-    client = MongoClient(db.host, db.port)
+    client: MongoClient[dict[str, typing.Any]] = MongoClient(db.host, db.port)
     yield client[db.database]
     client.close()

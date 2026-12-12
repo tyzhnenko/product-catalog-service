@@ -7,8 +7,8 @@ from fastapi.testclient import TestClient
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
-from tests.test_endpoints.test_refs import KINDS as TEST_KINDS
-from tests.test_endpoints.test_refs import Kind, Scope
+from test_endpoints.test_refs import KINDS as TEST_KINDS
+from test_endpoints.test_refs import Kind, Scope
 
 # the types whose services resolve their Refs through `EntityKind.resolve`
 REDIRECTING = ("stores", "products", "categories", "locations", "bundles", "variants")

@@ -7,8 +7,8 @@ from bson import Binary, ObjectId
 
 from src.db import init_db
 from src.models.stores import StoreModel
-from tests.test_endpoints.test_aliases import alias_url, make, put_alias
-from tests.test_endpoints.test_refs import KINDS, Kind, Scope
+from test_endpoints.test_aliases import alias_url, make, put_alias
+from test_endpoints.test_refs import KINDS, Kind, Scope
 
 
 @pytest.fixture
