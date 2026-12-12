@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.1](https://github.com/tyzhnenko/product-catalog-service/compare/v0.13.0...v0.13.1) (2026-12-12)
+
+
+### Chores
+
+* **deps:** bump dnspython from 2.9.0 to 2.9.2 ([#99](https://github.com/tyzhnenko/product-catalog-service/issues/99)) ([8290273](https://github.com/tyzhnenko/product-catalog-service/commit/8290273c89266f237973a1f4f99c8df9b75c1956))
+
 ## [0.13.0](https://github.com/tyzhnenko/product-catalog-service/compare/v0.12.1...v0.13.0) (2026-12-12)
 
 
