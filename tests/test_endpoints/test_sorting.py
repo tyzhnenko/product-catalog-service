@@ -289,9 +289,6 @@ class TestSortByAttribute:
         assert forward == full
         assert len(set(forward)) == 5
 
-    def test_price_not_available_on_products(self, api_client, store):
-        assert api_client.get(f"/api/v1/products/{store['id']}", params={"sort": "price:retail"}).status_code == 422
-
 
 def _weight(value):
     return {} if value is None else {"weight": {"type": "integer", "name": "weight", "value": value}}
@@ -315,7 +312,7 @@ class TestSortKeysWiring:
         "stores": set(),
         "categories": {"attr"},
         "locations": {"attr"},
-        "products": {"attr"},
+        "products": {"attr", "price"},
         "variants": {"attr", "price", "region", "loc"},
         "bundles": {"attr", "price", "region", "loc"},
     }

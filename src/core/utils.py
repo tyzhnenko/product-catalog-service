@@ -3,11 +3,12 @@ import base64
 import os
 import re
 import shlex
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from itertools import accumulate
 from pathlib import Path
-from typing import Any, Callable, NoReturn, TypeVar, overload
+from typing import Any, Awaitable, Callable, Generic, NoReturn, Protocol, TypeVar, overload
 
 from beanie import Document, PydanticObjectId
 from beanie.odm.queries.find import FindMany
@@ -94,6 +95,93 @@ def decode_cursor(cursor: str) -> PydanticObjectId:
         raise HTTPException(status_code=400, detail="Invalid cursor") from ex
 
 
+class _Identified(Protocol):
+    @property
+    def id(self) -> PydanticObjectId | None: ...
+
+
+RowT = TypeVar("RowT", bound=_Identified)
+
+
+@dataclass(frozen=True)
+class KeysetPage(Generic[RowT]):
+    """One page of rows in `sort` order, before they are turned into response items."""
+
+    rows: list[RowT]
+    sort: SortSpec
+    total: int
+    has_next: bool
+    has_prev: bool
+
+    def respond(self, items: list[T]) -> PaginatedResponse[T]:
+        """Return the response holding `items`, what `rows` became; cursors still come from `rows`."""
+        start_cursor = None
+        end_cursor = None
+        if self.rows and self.rows[0].id is not None:
+            start_cursor = encode_sort_cursor(self.sort, self.rows[0])
+        if self.rows and self.rows[-1].id is not None:
+            end_cursor = encode_sort_cursor(self.sort, self.rows[-1])
+
+        # Parametrize on the items' actual runtime type (all items share one, since they are built
+        # uniformly) rather than returning a bare, unparametrized PaginatedResponse. Handlers whose response_model
+        # is a union of PaginatedResponse[X] | PaginatedResponse[PartialX] rely on this: an unparametrized instance
+        # isn't an exact match for either union member, so FastAPI falls back to structurally coercing `items` into
+        # whichever member validates first — which can silently be the wrong one whenever the fields a partial
+        # response omitted happen to be optional on the full model too, defeating `fields` for that response.
+        item_type: type[Any] = type(items[0]) if items else object
+        return PaginatedResponse[item_type](  # type: ignore[valid-type]
+            items=items,
+            start_cursor=start_cursor,
+            end_cursor=end_cursor,
+            has_next=self.has_next,
+            has_prev=self.has_prev,
+            total=self.total,
+        )
+
+
+async def keyset_page(
+    fetch: Callable[[dict[str, Any] | None, bool, int], Awaitable[list[RowT]]],
+    count: Callable[[], Awaitable[int]],
+    after: str | None,
+    before: str | None,
+    limit: int,
+    sort: SortSpec,
+) -> KeysetPage[RowT]:
+    """Fetch the page of rows after or before a cursor, whatever produces the rows.
+
+    Args:
+        fetch: `(keyset, reverse, limit)`: up to `limit` rows matching the `keyset` condition (None: all), in
+            `sort` order, or the opposite order if `reverse`.
+        count: Number of rows across all pages.
+        after: Cursor to page forward from; wins over `before`.
+        before: Cursor to page backward from.
+        limit: Page size.
+        sort: Order of the rows; they must expose every sort path, since cursors are built from them.
+
+    """
+    cursor = after if after is not None else before
+    backward = after is None and before is not None
+
+    keyset = None
+    if cursor is not None:
+        values, cursor_id = decode_sort_cursor(cursor, sort)
+        keyset = keyset_filter(sort, values, cursor_id, forward=not backward)
+
+    total, rows = await asyncio.gather(count(), fetch(keyset, backward, limit + 1))
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    if backward:
+        rows.reverse()
+
+    return KeysetPage(
+        rows=rows,
+        sort=sort,
+        total=total,
+        has_next=True if backward else has_more,
+        has_prev=has_more if backward else after is not None,
+    )
+
+
 @overload
 async def paginate(
     query: FindMany[DocT],
@@ -130,65 +218,12 @@ async def paginate(
     """
     count_query = query.document_model.find(query.get_filter_query())
 
-    if after is not None:
-        values, cursor_id = decode_sort_cursor(after, sort)
-        docs_coro = (
-            query.find(keyset_filter(sort, values, cursor_id, forward=True))
-            .sort(*sort.sort_args())
-            .limit(limit + 1)
-            .to_list()
-        )
-        total, docs = await asyncio.gather(count_query.count(), docs_coro)
-        has_next = len(docs) > limit
-        has_prev = True
-        if has_next:
-            docs = docs[:limit]
-    elif before is not None:
-        values, cursor_id = decode_sort_cursor(before, sort)
-        docs_coro = (
-            query.find(keyset_filter(sort, values, cursor_id, forward=False))
-            .sort(*sort.sort_args(reverse=True))
-            .limit(limit + 1)
-            .to_list()
-        )
-        total, docs = await asyncio.gather(count_query.count(), docs_coro)
-        has_prev = len(docs) > limit
-        has_next = True
-        if has_prev:
-            docs = docs[:limit]
-        docs.reverse()
-    else:
-        docs_coro = query.sort(*sort.sort_args()).limit(limit + 1).to_list()
-        total, docs = await asyncio.gather(count_query.count(), docs_coro)
-        has_next = len(docs) > limit
-        has_prev = False
-        if has_next:
-            docs = docs[:limit]
+    async def fetch(keyset: dict[str, Any] | None, reverse: bool, fetch_limit: int) -> list[DocT]:
+        found = query if keyset is None else query.find(keyset)
+        return await found.sort(*sort.sort_args(reverse)).limit(fetch_limit).to_list()
 
-    items: list[Any] = [transform(doc) for doc in docs] if transform is not None else docs
-
-    start_cursor = None
-    end_cursor = None
-    if docs and docs[0].id is not None:
-        start_cursor = encode_sort_cursor(sort, docs[0])
-    if docs and docs[-1].id is not None:
-        end_cursor = encode_sort_cursor(sort, docs[-1])
-
-    # Parametrize on the items' actual runtime type (all items share one, since `transform` is applied
-    # uniformly) rather than returning a bare, unparametrized PaginatedResponse. Handlers whose response_model
-    # is a union of PaginatedResponse[X] | PaginatedResponse[PartialX] rely on this: an unparametrized instance
-    # isn't an exact match for either union member, so FastAPI falls back to structurally coercing `items` into
-    # whichever member validates first — which can silently be the wrong one whenever the fields a partial
-    # response omitted happen to be optional on the full model too, defeating `fields` for that response.
-    item_type: type[Any] = type(items[0]) if items else object
-    return PaginatedResponse[item_type](  # type: ignore[valid-type]
-        items=items,
-        start_cursor=start_cursor,
-        end_cursor=end_cursor,
-        has_next=has_next,
-        has_prev=has_prev,
-        total=total,
-    )
+    page = await keyset_page(fetch, count_query.count, after, before, limit, sort)
+    return page.respond([transform(doc) for doc in page.rows] if transform is not None else page.rows)
 
 
 def _parse_attr_value(raw: str) -> bool | int | float | str:

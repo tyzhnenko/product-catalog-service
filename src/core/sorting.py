@@ -92,6 +92,22 @@ class SortSpec:
         """Beanie `.sort(...)` arguments; `reverse` flips every direction (used for `before` paging)."""
         return [("+" if descending == reverse else "-") + path for path, descending, _ in self.columns]
 
+    def sort_document(self, reverse: bool = False) -> dict[str, int]:
+        """`sort_args` as an aggregation `$sort` document."""
+        return {path: 1 if descending == reverse else -1 for path, descending, _ in self.columns}
+
+    def variant_price_key(self) -> SortKey | None:
+        """Return the key sorting by a price map, for resources that take prices from their variants.
+
+        Raises:
+            HTTPException: 422 if a price-map key is combined with any other key.
+
+        """
+        key = next((key for key in self.keys if key.root in ("price", "location_price", "region_price")), None)
+        if key is not None and len(self.keys) > 1:
+            raise _invalid(f"`{key.field}` must be the only `sort` field")
+        return key
+
 
 DEFAULT_SORT = SortSpec()
 

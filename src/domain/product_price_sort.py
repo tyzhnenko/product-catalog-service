@@ -1,0 +1,61 @@
+"""Order a store's products by their Lowest matching price under one price-map key.
+
+A variant-first aggregation: live variants are grouped by product with the minimum price, and the grouped rows are
+keyset-paginated on `(price, _id)`. Fetching the page's products is the caller's job.
+"""
+
+from dataclasses import dataclass, replace
+from typing import Any
+
+from beanie import PydanticObjectId
+from bson import Decimal128
+
+from src.core.sorting import SortKey, SortSpec
+from src.core.utils import KeysetPage, keyset_page
+from src.domain.types.stores import StoreID
+from src.models.variants import VariantModel
+
+
+@dataclass(frozen=True)
+class PricedProduct:
+    """One grouped row: a product and its Lowest matching price."""
+
+    id: PydanticObjectId
+    price: Decimal128
+
+
+def variant_match(store_id: StoreID, price_path: str) -> dict[str, Any]:
+    """Find filter selecting the Matching variants that have an entry at `price_path`."""
+    # `$and`, so that other conditions on `price_path` can't overwrite the presence check
+    return {"$and": [{"store_id": store_id, "deleted_at": None}, {price_path: {"$exists": True}}]}
+
+
+def effective_price(price_path: str) -> dict[str, Any]:
+    """Build the expression for what a variant's entry at `price_path` costs; null if it counts as no price."""
+    return {"$cond": [{"$eq": [f"${price_path}.type", "decimal"]}, f"${price_path}.value", None]}
+
+
+async def lowest_price_page(
+    store_id: StoreID, key: SortKey, after: str | None, before: str | None, limit: int
+) -> KeysetPage[PricedProduct]:
+    """Page through the priced products in the order of `key`, a price-map sort key."""
+    price_path = key.path.removesuffix(".value")
+    # A find, so that Beanie encodes the match values (e.g. `Decimal`) the way they are stored
+    variants = VariantModel.find(variant_match(store_id, price_path))
+    grouped: list[dict[str, Any]] = [
+        {"$group": {"_id": "$product_id", "price": {"$min": effective_price(price_path)}}},
+        {"$match": {"price": {"$ne": None}}},
+    ]
+    # Same field and direction, so the cursor signature is the requested sort; the value now lives on the row
+    sort = SortSpec((replace(key, path="price", nullable=False),))
+
+    async def fetch(keyset: dict[str, Any] | None, reverse: bool, fetch_limit: int) -> list[PricedProduct]:
+        pipeline = [*grouped, {"$match": keyset or {}}, {"$sort": sort.sort_document(reverse)}, {"$limit": fetch_limit}]
+        rows = await variants.aggregate(pipeline).to_list()
+        return [PricedProduct(id=PydanticObjectId(row["_id"]), price=row["price"]) for row in rows]
+
+    async def count() -> int:
+        rows = await variants.aggregate([*grouped, {"$count": "total"}]).to_list()
+        return rows[0]["total"] if rows else 0
+
+    return await keyset_page(fetch, count, after, before, limit, sort)

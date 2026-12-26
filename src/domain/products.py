@@ -3,15 +3,18 @@
 from typing import cast, overload
 
 import pendulum
+from beanie import PydanticObjectId
 from pydantic import BaseModel
 from pymongo.errors import DuplicateKeyError
 
 from src.core.fields import FieldSelection, projection_model, to_partial
 from src.core.logging import logger
 from src.core.pagination import PaginationParams
+from src.core.sorting import SortKey
 from src.core.types import PaginatedResponse
 from src.core.utils import paginate, raise_for_duplicate_key
 from src.domain.aliases import PRODUCTS, STORES
+from src.domain.product_price_sort import lowest_price_page
 from src.domain.types.categories import CategoryID
 from src.domain.types.products import (
     NewProduct,
@@ -81,6 +84,20 @@ class ProductsService:
         """Attach embedded variants to a `Product`/`PartialProduct`, preserving `fields`-narrowed unset tracking."""
         target_cls = PartialProductWithVariants if isinstance(product, PartialProduct) else ProductWithVariants
         return target_cls.model_validate({**product.model_dump(exclude_unset=True), "variants": variants})
+
+    async def _fetch_page_products(self, store_id: StoreID, product_ids: list[PydanticObjectId]) -> list[Product]:
+        """Fetch the live products of a page, keeping the order of `product_ids`."""
+        docs = await ProductModel.find(
+            {"_id": {"$in": product_ids}, "store_id": store_id, "deleted_at": None}
+        ).to_list()
+        by_id = {doc.id: doc for doc in docs}
+        return [Product.model_validate(by_id[product_id]) for product_id in product_ids if product_id in by_id]
+
+    async def _list_products_by_price(
+        self, store_id: StoreID, price_key: SortKey, pagination: PaginationParams
+    ) -> PaginatedResponse[Product]:
+        page = await lowest_price_page(store_id, price_key, pagination.after, pagination.before, pagination.limit)
+        return page.respond(await self._fetch_page_products(store_id, [row.id for row in page.rows]))
 
     async def create_product(self, store_id: str, new_product: NewProduct) -> Product | None:
         store = await STORES.resolve(store_id)
@@ -156,7 +173,10 @@ class ProductsService:
             query_filter["_id"] = {"$in": product_ids}
 
         result: PaginatedResponse[Product] | PaginatedResponse[PartialProduct]
-        if fields:
+        price_key = pagination.sort.variant_price_key()
+        if price_key is not None:
+            result = await self._list_products_by_price(cast(StoreID, store.id), price_key, pagination)
+        elif fields:
             result = await paginate(
                 ProductModel.find(query_filter).project(
                     projection_model(Product, fields.fetch_names(Product, pagination.sort.fields))
