@@ -35,6 +35,9 @@ DYNAMIC_KINDS: dict[str, tuple[str, int]] = {
 # Old spellings, rewritten while parsing. A resource accepts one only if it lists it among its dynamic kinds.
 DEPRECATED_KINDS = {"region": "region_price", "loc": "loc_price"}
 
+# Every dynamic map but the attributes holds prices
+_PRICE_ROOTS = frozenset(root for kind, (root, _) in DYNAMIC_KINDS.items() if kind != "attr")
+
 
 @dataclass(frozen=True)
 class SortKey:
@@ -58,6 +61,16 @@ class SortKey:
     def root(self) -> str:
         """Top-level document field the value lives in; this is what must be fetched under a projection."""
         return self.path.split(".", 1)[0]
+
+    @property
+    def is_price(self) -> bool:
+        """Whether this key sorts by a price map."""
+        return self.root in _PRICE_ROOTS
+
+    @property
+    def entry_path(self) -> str:
+        """For a dynamic key, the path of the map entry holding the sorted value."""
+        return self.path.rsplit(".", 1)[0]
 
     def __str__(self) -> str:
         return f"-{self.field}" if self.descending else self.field
@@ -99,17 +112,20 @@ class SortSpec:
         """`sort_args` as an aggregation `$sort` document."""
         return {path: 1 if descending == reverse else -1 for path, descending, _ in self.columns}
 
-    def variant_price_key(self) -> SortKey | None:
-        """Return the key sorting by a price map, for resources that take prices from their variants.
+    def price_key(self) -> SortKey | None:
+        """Return the first key sorting by a price map, if any."""
+        return next((key for key in self.keys if key.is_price), None)
+
+    def require_lone_price_key(self) -> None:
+        """Check the rule of resources that take prices from their variants: a price key sorts alone.
 
         Raises:
             HTTPException: 422 if a price-map key is combined with any other key.
 
         """
-        key = next((key for key in self.keys if key.root in ("price", "location_price", "region_price")), None)
+        key = self.price_key()
         if key is not None and len(self.keys) > 1:
             raise _invalid(f"`{key.field}` must be the only `sort` field")
-        return key
 
 
 DEFAULT_SORT = SortSpec()

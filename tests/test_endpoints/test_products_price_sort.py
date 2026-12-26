@@ -156,6 +156,11 @@ class TestPriceSortValidation:
 
         assert response.status_code == 422
 
+    def test_only_key_rule_is_checked_before_the_store_is_resolved(self, api_client):
+        response = api_client.get(f"/api/v1/products/{PydanticObjectId()}", params={"sort": "price:a,name"})
+
+        assert response.status_code == 422
+
     def test_unknown_store_returns_404(self, api_client):
         response = api_client.get(f"/api/v1/products/{PydanticObjectId()}", params={"sort": "price:retail"})
 

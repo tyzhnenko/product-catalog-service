@@ -24,8 +24,8 @@ def pagination_with_sort(
 
     `allowed` are the top-level fields it can be sorted by; `dynamic` the store-defined key kinds
     (`attr`, `price`, `region_price`, `loc_price`, and `region`, `loc` to accept their deprecated spellings) it
-    additionally accepts, see `src.core.sorting.DYNAMIC_KINDS`. With `variant_prices` the price kinds are described
-    as sorting by the prices of the resource's variants rather than its own.
+    additionally accepts, see `src.core.sorting.DYNAMIC_KINDS`. With `variant_prices` the price kinds sort by the
+    prices of the resource's variants rather than its own: they are described so, and must be the only `sort` key.
     """
     description = (
         "Comma-separated sort fields, up to 3; a `-` prefix sorts descending (`-created_at,name`). "
@@ -56,6 +56,9 @@ def pagination_with_sort(
         limit: int = Query(_settings.pagination.default_limit, ge=1, le=_settings.pagination.max_limit),
         sort: str | None = Query(None, description=description),
     ) -> PaginationParams:
-        return PaginationParams(after=after, before=before, limit=limit, sort=parse_sort(sort, allowed, dynamic))
+        spec = parse_sort(sort, allowed, dynamic)
+        if variant_prices:
+            spec.require_lone_price_key()
+        return PaginationParams(after=after, before=before, limit=limit, sort=spec)
 
     return dependency

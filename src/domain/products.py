@@ -115,9 +115,7 @@ class ProductsService:
         if filters:
             query = ProductModel.find({**filters, "store_id": store_id, "deleted_at": None})
             product_ids = [product.id for product in await query.project(_ProductIdProjection).to_list()]
-        page = await lowest_price_page(
-            store_id, price_key, pagination.after, pagination.before, pagination.limit, variant_filters, product_ids
-        )
+        page = await lowest_price_page(store_id, price_key, pagination, variant_filters, product_ids)
         docs = await self._fetch_page_products(store_id, [row.id for row in page.rows], fields)
         if fields:
             return page.respond([to_partial(PartialProduct, doc, fields) for doc in docs])
@@ -189,7 +187,7 @@ class ProductsService:
             return None
 
         query_filter = {**(filters or {}), "store_id": store.id, "deleted_at": None}
-        price_key = pagination.sort.variant_price_key()
+        price_key = pagination.sort.price_key()
 
         # A price sort applies `variant_filters` in its own aggregation
         if variant_filters and price_key is None:
@@ -200,6 +198,7 @@ class ProductsService:
 
         result: PaginatedResponse[Product] | PaginatedResponse[PartialProduct]
         if price_key is not None:
+            # `store` was loaded from the database, so it has an id, and a store document's id is a `StoreID`
             result = await self._list_products_by_price(
                 cast(StoreID, store.id), price_key, pagination, filters, variant_filters, fields
             )

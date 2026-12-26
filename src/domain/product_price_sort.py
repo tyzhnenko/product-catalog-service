@@ -10,6 +10,7 @@ from typing import Any
 from beanie import PydanticObjectId
 from bson import Decimal128
 
+from src.core.pagination import PaginationParams
 from src.core.sorting import SortKey, SortSpec
 from src.core.utils import KeysetPage, keyset_page
 from src.domain.types.stores import StoreID
@@ -70,14 +71,12 @@ def effective_price(price_path: str) -> dict[str, Any]:
 async def lowest_price_page(
     store_id: StoreID,
     key: SortKey,
-    after: str | None,
-    before: str | None,
-    limit: int,
+    pagination: PaginationParams,
     variant_filters: dict[str, Any] | None = None,
     product_ids: list[PydanticObjectId] | None = None,
 ) -> KeysetPage[PricedProduct]:
     """Page through the priced products in the order of `key`, a price-map sort key."""
-    price_path = key.path.removesuffix(".value")
+    price_path = key.entry_path
     # A find, so that Beanie encodes the match values (e.g. `Decimal`) the way they are stored
     variants = VariantModel.find(variant_match(store_id, price_path, variant_filters, product_ids))
     grouped: list[dict[str, Any]] = [
@@ -96,4 +95,4 @@ async def lowest_price_page(
         rows = await variants.aggregate([*grouped, {"$count": "total"}]).to_list()
         return rows[0]["total"] if rows else 0
 
-    return await keyset_page(fetch, count, after, before, limit, sort)
+    return await keyset_page(fetch, count, pagination.after, pagination.before, pagination.limit, sort)

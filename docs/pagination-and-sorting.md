@@ -24,7 +24,7 @@ Products have no prices of their own, so on `GET /products/{store}` `price:<key>
 
 - A `decimal` price counts by its `value`, a `decimal_range` by its `min_value`, a `decimal_quantity` by its `value` only when `min_quantity <= 1`. Anything else under the key is no price.
 - A product without a Lowest matching price is not listed, and `total` counts only listed products.
-- The key must be the only `sort=` key (`SortSpec.variant_price_key()`, else 422); `_id` still breaks ties.
+- The key must be the only `sort=` key (else 422, checked by `pagination_with_sort(..., variant_prices=True)` before the store is resolved); `_id` still breaks ties.
 - No computed price is added to the response, and `include=variants` embeds every live variant, not only the matching ones.
 
 These keys don't go through `paginate()` on the product query but through a variant-first aggregation (`src/domain/product_price_sort.py`): product `attrs=` are first resolved to product ids (so pages stay full); the matching live variants of the store are grouped by `product_id` with the minimum effective price; the keyset on `(price, _id)`, sort and limit apply to the grouped rows, which also give `total` and the cursors; then the page's products are fetched by id and put back in row order. A variant is taken to have a live product, since deleting a product or store soft-deletes its variants; a row whose product is missing anyway is dropped with a warning.
