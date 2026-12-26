@@ -131,7 +131,7 @@ class IncludeParams:
 async def list_products(
     store_id: StoreRef,
     service: Annotated[ProductsService, Depends(ProductsService)],
-    pagination: Annotated[PaginationParams, Depends(pagination_with_sort(SORT_FIELDS, SORT_KEYS))],
+    pagination: Annotated[PaginationParams, Depends(pagination_with_sort(SORT_FIELDS, SORT_KEYS, variant_prices=True))],
     filters: Annotated[ProductFilters, Depends(product_filters)],
     fields: Annotated[FieldsParams, Depends()],
     include: Annotated[IncludeParams, Depends()],

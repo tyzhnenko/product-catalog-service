@@ -17,19 +17,31 @@ class PaginationParams:
     sort: SortSpec = field(default_factory=SortSpec)
 
 
-def pagination_with_sort(allowed: tuple[str, ...], dynamic: tuple[str, ...] = ()) -> Callable[..., PaginationParams]:
+def pagination_with_sort(
+    allowed: tuple[str, ...], dynamic: tuple[str, ...] = (), *, variant_prices: bool = False
+) -> Callable[..., PaginationParams]:
     """Build the pagination dependency for a list endpoint.
 
     `allowed` are the top-level fields it can be sorted by; `dynamic` the store-defined key kinds
     (`attr`, `price`, `region_price`, `loc_price`, and `region`, `loc` to accept their deprecated spellings) it
-    additionally accepts, see `src.core.sorting.DYNAMIC_KINDS`.
+    additionally accepts, see `src.core.sorting.DYNAMIC_KINDS`. With `variant_prices` the price kinds are described
+    as sorting by the prices of the resource's variants rather than its own.
     """
     description = (
         "Comma-separated sort fields, up to 3; a `-` prefix sorts descending (`-created_at,name`). "
         f"Allowed: {describe_sort(allowed, dynamic)}. Defaults to creation order. A cursor is only valid with the "
         "`sort` it was issued for."
     )
-    if dynamic:
+    if variant_prices:
+        description += (
+            " `attr:<key>` sorts by the product's own attribute (e.g. `attr:weight`); products without it count as "
+            "lowest, so come first ascending and last descending. `price:`/`loc_price:`/`region_price:` keys sort by "
+            "the lowest price under that key among the product's variants matching the variant filters (e.g. "
+            "`price:retail`, `-region_price:US:retail`); products without such a price are not listed, and such a key "
+            "must be the only `sort` field. Dynamic-key sorts are not index-backed, and an `attr:` key should hold a "
+            "single value type."
+        )
+    elif dynamic:
         description += (
             " `attr:`/`price:`/`region_price:`/`loc_price:` keys sort by a store-defined value (e.g. `-price:retail`, "
             "`attr:weight`, `region_price:US:retail`); documents without it count as lowest, so come first ascending "
