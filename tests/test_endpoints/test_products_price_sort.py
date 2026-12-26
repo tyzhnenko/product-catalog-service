@@ -1,4 +1,6 @@
 # ruff: noqa: S101, D100, D101, D102, D103
+from datetime import UTC, datetime
+
 import pytest
 from beanie import PydanticObjectId
 
@@ -160,10 +162,214 @@ class TestPriceSortValidation:
         assert response.status_code == 404
 
 
+def string_attrs(**values):
+    return {key: {"type": "string", "name": key, "value": value} for key, value in values.items()}
+
+
 def create_location(api_client, store_id, name):
     response = api_client.post(f"/api/v1/locations/{store_id}", json={"name": name, "attributes": {}})
     assert response.status_code == 200, response.text
     return response.json()["id"]
+
+
+@pytest.fixture
+def location_id(api_client, store):
+    return create_location(api_client, store["id"], "Shop")
+
+
+@pytest.fixture
+def filtered_products(api_client, store, location_id):
+    """Red variants are out of stock at the location, blue ones in stock.
+
+    Cheapest retail price per product, any variant: a=1, c=5, b=20, d=40; blue only: b=20, a=30, d=40.
+    """
+
+    def variant(value, color):
+        fields = {
+            "price": decimal_price(value),
+            "location_price": {location_id: decimal_price(value)},
+            "attributes": string_attrs(color=color),
+        }
+        if color == "red":
+            fields["attributes"]["locations_availability"] = {
+                "type": "map_of_strings",
+                "name": "locations_availability",
+                "values": {location_id: "out_of_stock"},
+            }
+        return fields
+
+    create_product(api_client, store["id"], "a", variant("1", "red"), variant("30", "blue"))
+    create_product(api_client, store["id"], "b", variant("20", "blue"))
+    create_product(api_client, store["id"], "c", variant("5", "red"))
+    create_product(api_client, store["id"], "d", variant("40", "blue"))
+
+
+class TestPriceSortVariantFilters:
+    @pytest.mark.parametrize(
+        ("filters", "expected"),
+        [
+            ({"variants_attrs": "color:blue"}, ["b", "a", "d"]),
+            ({"variants_attrs": "color:red"}, ["a", "c"]),
+            ({"variants_availability": "in_stock"}, ["b", "a", "d"]),
+            ({"variants_availability": "out_of_stock"}, ["a", "c"]),
+            ({"variants_availability": "loc:{loc}"}, ["b", "a", "d"]),
+            ({"variants_availability": "loc:{loc}:out_of_stock"}, ["a", "c"]),
+            # on the key being sorted by
+            ({"price": "retail>=10"}, ["b", "a", "d"]),
+            ({"price": "retail>=2 retail<=35"}, ["c", "b", "a"]),
+            ({"price": "loc:{loc}:retail loc:{loc}:retail>=10"}, ["b", "a", "d"]),
+        ],
+    )
+    def test_sorts_by_lowest_matching_price(self, api_client, store, location_id, filtered_products, filters, expected):
+        filters = {key: value.format(loc=location_id) for key, value in filters.items()}
+
+        body = list_products(api_client, store["id"], sort="price:retail", **filters)
+
+        assert names(body) == expected
+        assert body["total"] == len(expected)
+
+    def test_one_variant_must_pass_all_filters(self, api_client, store, filtered_products):
+        body = list_products(
+            api_client, store["id"], sort="price:retail", variants_attrs="color:blue", price="retail<=25"
+        )
+        assert names(body) == ["b"]
+
+        body = list_products(
+            api_client, store["id"], sort="price:retail", variants_attrs="color:red", variants_availability="in_stock"
+        )
+        assert names(body) == []
+        assert body["total"] == 0
+
+    def test_matching_variant_without_the_price_is_not_listed(self, api_client, store):
+        create_product(
+            api_client,
+            store["id"],
+            "e",
+            {"price": decimal_price("1", key="wholesale"), "attributes": string_attrs(color="blue")},
+            {"price": decimal_price("2"), "attributes": string_attrs(color="red")},
+        )
+
+        body = list_products(api_client, store["id"], sort="price:retail", variants_attrs="color:blue")
+
+        assert names(body) == []
+        assert body["total"] == 0
+
+
+class TestPriceSortProductFilters:
+    @pytest.fixture
+    def origin_products(self, api_client, store):
+        """Prices 1..6 alternate between two origins, so a limit applied before the filter would leave gaps."""
+        for number in range(1, 7):
+            origin = "kenya" if number % 2 else "peru"
+            create_product(
+                api_client,
+                store["id"],
+                f"p{number}",
+                {"price": decimal_price(str(number)), "attributes": string_attrs(color="blue")},
+                attributes=string_attrs(origin=origin),
+            )
+
+    @pytest.mark.parametrize("variant_filters", [{}, {"variants_attrs": "color:blue"}])
+    def test_pages_stay_full_both_ways(self, api_client, store, origin_products, variant_filters):
+        params = {"sort": "price:retail", "attrs": "origin:kenya", "limit": 2, **variant_filters}
+
+        first = list_products(api_client, store["id"], **params)
+        second = list_products(api_client, store["id"], **params, after=first["end_cursor"])
+        back = list_products(api_client, store["id"], **params, before=second["start_cursor"])
+
+        assert [names(first), names(second), names(back)] == [["p1", "p3"], ["p5"], ["p1", "p3"]]
+        assert [first["total"], second["total"], back["total"]] == [3, 3, 3]
+        assert (first["has_next"], second["has_next"]) == (True, False)
+
+    def test_no_matching_product_gives_empty_page(self, api_client, store, origin_products):
+        body = list_products(api_client, store["id"], sort="price:retail", attrs="origin:brazil")
+
+        assert names(body) == []
+        assert body["total"] == 0
+
+
+def walk(api_client, store_id, **params):
+    """Follow `end_cursor` from the first page to the last; return every page."""
+    pages = [list_products(api_client, store_id, **params)]
+    while pages[-1]["has_next"]:
+        pages.append(list_products(api_client, store_id, **params, after=pages[-1]["end_cursor"]))
+    return pages
+
+
+class TestPriceSortFields:
+    def test_returns_only_requested_fields_in_sort_order(self, api_client, store, priced_products):
+        body = list_products(api_client, store["id"], sort="price:retail", fields="name")
+
+        assert body["items"] == [
+            {"id": priced_products[i]["id"], "name": priced_products[i]["name"]} for i in (1, 0, 3, 4)
+        ]
+
+    def test_excluded_fields_are_left_out_as_on_the_unsorted_listing(self, api_client, store, priced_products):
+        unsorted = list_products(api_client, store["id"], fields="-name,-tags")["items"]
+
+        items = list_products(api_client, store["id"], sort="price:retail", fields="-name,-tags")["items"]
+
+        by_id = {item["id"]: item for item in unsorted}
+        assert items == [by_id[priced_products[i]["id"]] for i in (1, 0, 3, 4)]
+
+    def test_cursors_page_both_ways(self, api_client, store, priced_products):
+        params = {"sort": "-price:retail", "fields": "brand", "limit": 3}
+        first, second = walk(api_client, store["id"], **params)
+        back = list_products(api_client, store["id"], **params, before=second["start_cursor"])
+
+        ids = [priced_products[i]["id"] for i in (4, 3, 0, 1)]
+        assert [item["id"] for item in first["items"] + second["items"]] == ids
+        assert back["items"] == first["items"]
+
+
+class TestPriceSortIncludeVariants:
+    def test_embeds_every_live_variant(self, api_client, store, priced_products):
+        items = list_products(api_client, store["id"], sort="price:retail", include="variants")["items"]
+
+        # `a` also has an unpriced variant, which doesn't match the sort but is still embedded
+        expected = [{v["id"] for v in priced_products[i]["variants"]} for i in (1, 0, 3, 4)]
+        assert [{v["id"] for v in item["variants"]} for item in items] == expected
+
+    def test_composes_with_fields(self, api_client, store, priced_products):
+        items = list_products(api_client, store["id"], sort="price:retail", include="variants", fields="name")["items"]
+
+        assert [item["name"] for item in items] == ["b", "a", "tie", "c"]
+        assert [set(item) for item in items] == [{"id", "name", "variants"}] * 4
+        assert len(items[1]["variants"]) == 3
+
+
+class TestPriceSortMissingProducts:
+    """Live variants whose product the fetch doesn't return, as data written outside the API can leave them."""
+
+    @staticmethod
+    def delete_behind_the_api(raw_db, *products):
+        ids = [PydanticObjectId(product["id"]) for product in products]
+        raw_db["products"].update_many({"_id": {"$in": ids}}, {"$set": {"deleted_at": datetime.now(UTC)}})
+
+    def test_skipped_with_a_warning(self, api_client, store, priced_products, raw_db, caplog):
+        a = priced_products[0]
+        self.delete_behind_the_api(raw_db, a)
+
+        body = list_products(api_client, store["id"], sort="price:retail")
+
+        assert names(body) == ["b", "tie", "c"]
+        warnings = [record.getMessage() for record in caplog.records if record.levelname == "WARNING"]
+        assert any(a["id"] in message for message in warnings)
+
+    @pytest.mark.parametrize("fields", [None, "name"])
+    def test_next_page_continues_after_a_wholly_missing_page(self, api_client, store, priced_products, raw_db, fields):
+        self.delete_behind_the_api(raw_db, priced_products[1], priced_products[0])
+        params = {"sort": "price:retail", "limit": 2, "include": "variants"}
+        if fields:
+            params["fields"] = fields
+
+        first, second = walk(api_client, store["id"], **params)
+        back = list_products(api_client, store["id"], **params, before=second["start_cursor"])
+
+        assert first["items"] == []
+        assert first["has_next"]
+        assert names(second) == ["tie", "c"]
+        assert back["items"] == []
 
 
 @pytest.fixture(params=["loc_price", "region_price"])
@@ -199,6 +405,30 @@ class TestPriceSortScopes:
         assert names(back) == names(first)
         assert first["total"] == second["total"] == 3
         assert not second["has_next"]
+
+    @pytest.mark.parametrize(
+        ("price_filter", "expected"),
+        [
+            ("loc:{loc}:retail", ["x", "z", "y"]),
+            # `x` is cheapest at 5, but its lowest price in the range is 50
+            ("loc:{loc}:retail>=10", ["y", "x"]),
+        ],
+    )
+    def test_price_filter_on_the_sorted_path(self, api_client, store, location_id, price_filter, expected):
+        def priced(value):
+            return {"location_price": {location_id: decimal_price(value)}}
+
+        create_product(api_client, store["id"], "x", priced("5"), priced("50"))
+        create_product(api_client, store["id"], "y", priced("20"))
+        create_product(api_client, store["id"], "z", priced("8"))
+        create_product(api_client, store["id"], "unpriced-there", {"price": decimal_price("15")})
+
+        body = list_products(
+            api_client, store["id"], sort=f"loc_price:{location_id}:retail", price=price_filter.format(loc=location_id)
+        )
+
+        assert names(body) == expected
+        assert body["total"] == len(expected)
 
     @pytest.mark.parametrize(
         "sort",

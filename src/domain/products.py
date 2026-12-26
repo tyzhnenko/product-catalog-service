@@ -4,7 +4,7 @@ from typing import cast, overload
 
 import pendulum
 from beanie import PydanticObjectId
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
 
 from src.core.fields import FieldSelection, projection_model, to_partial
@@ -34,6 +34,10 @@ from src.models.variants import VariantModel
 
 class _VariantProductIdProjection(BaseModel):
     product_id: ProductID
+
+
+class _ProductIdProjection(BaseModel):
+    id: PydanticObjectId = Field(alias="_id")
 
 
 class ProductsService:
@@ -85,19 +89,39 @@ class ProductsService:
         target_cls = PartialProductWithVariants if isinstance(product, PartialProduct) else ProductWithVariants
         return target_cls.model_validate({**product.model_dump(exclude_unset=True), "variants": variants})
 
-    async def _fetch_page_products(self, store_id: StoreID, product_ids: list[PydanticObjectId]) -> list[Product]:
-        """Fetch the live products of a page, keeping the order of `product_ids`."""
-        docs = await ProductModel.find(
-            {"_id": {"$in": product_ids}, "store_id": store_id, "deleted_at": None}
-        ).to_list()
-        by_id = {doc.id: doc for doc in docs}
-        return [Product.model_validate(by_id[product_id]) for product_id in product_ids if product_id in by_id]
+    async def _fetch_page_products(
+        self, store_id: StoreID, product_ids: list[PydanticObjectId], fields: FieldSelection | None
+    ) -> list[BaseModel]:
+        """Fetch the live products of a page, keeping the order of `product_ids`; narrowed to `fields` if given."""
+        query = ProductModel.find({"_id": {"$in": product_ids}, "store_id": store_id, "deleted_at": None})
+        if fields:
+            query = query.project(projection_model(Product, fields.fetch_names(Product)))
+        by_id = {doc.id: doc for doc in await query.to_list()}
+        if missing := [str(product_id) for product_id in product_ids if product_id not in by_id]:
+            logger.warning(f"Priced variants of store {store_id} point at missing products: {missing}")
+        return [by_id[product_id] for product_id in product_ids if product_id in by_id]
 
     async def _list_products_by_price(
-        self, store_id: StoreID, price_key: SortKey, pagination: PaginationParams
-    ) -> PaginatedResponse[Product]:
-        page = await lowest_price_page(store_id, price_key, pagination.after, pagination.before, pagination.limit)
-        return page.respond(await self._fetch_page_products(store_id, [row.id for row in page.rows]))
+        self,
+        store_id: StoreID,
+        price_key: SortKey,
+        pagination: PaginationParams,
+        filters: dict | None,
+        variant_filters: dict | None,
+        fields: FieldSelection | None,
+    ) -> PaginatedResponse[Product] | PaginatedResponse[PartialProduct]:
+        # Product filters are resolved to ids up front, so that the limit applies after them and pages stay full
+        product_ids = None
+        if filters:
+            query = ProductModel.find({**filters, "store_id": store_id, "deleted_at": None})
+            product_ids = [product.id for product in await query.project(_ProductIdProjection).to_list()]
+        page = await lowest_price_page(
+            store_id, price_key, pagination.after, pagination.before, pagination.limit, variant_filters, product_ids
+        )
+        docs = await self._fetch_page_products(store_id, [row.id for row in page.rows], fields)
+        if fields:
+            return page.respond([to_partial(PartialProduct, doc, fields) for doc in docs])
+        return page.respond([Product.model_validate(doc) for doc in docs])
 
     async def create_product(self, store_id: str, new_product: NewProduct) -> Product | None:
         store = await STORES.resolve(store_id)
@@ -165,17 +189,20 @@ class ProductsService:
             return None
 
         query_filter = {**(filters or {}), "store_id": store.id, "deleted_at": None}
+        price_key = pagination.sort.variant_price_key()
 
-        if variant_filters:
+        # A price sort applies `variant_filters` in its own aggregation
+        if variant_filters and price_key is None:
             variant_query = {**variant_filters, "store_id": store.id, "deleted_at": None}
             variants = await VariantModel.find(variant_query).project(_VariantProductIdProjection).to_list()
             product_ids = list({variant.product_id for variant in variants})
             query_filter["_id"] = {"$in": product_ids}
 
         result: PaginatedResponse[Product] | PaginatedResponse[PartialProduct]
-        price_key = pagination.sort.variant_price_key()
         if price_key is not None:
-            result = await self._list_products_by_price(cast(StoreID, store.id), price_key, pagination)
+            result = await self._list_products_by_price(
+                cast(StoreID, store.id), price_key, pagination, filters, variant_filters, fields
+            )
         elif fields:
             result = await paginate(
                 ProductModel.find(query_filter).project(
