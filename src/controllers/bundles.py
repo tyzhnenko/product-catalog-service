@@ -17,7 +17,7 @@ from src.domain.types.stores import StoreRef
 router = APIRouter(responses=ALIAS_REDIRECT_RESPONSES)
 
 SORT_FIELDS = ("name", "created_at", "updated_at")
-SORT_KEYS = ("attr", "price", "region", "loc")
+SORT_KEYS = ("attr", "price", "region_price", "loc_price", "region", "loc")
 
 
 def bundle_filters(

@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 
 from fastapi import Query
 
-from src.core.sorting import SortSpec, describe_sort, parse_sort
+from src.core.sorting import DEPRECATED_KINDS, SortSpec, describe_sort, parse_sort
 from src.settings import load_settings
 
 _settings = load_settings()
@@ -21,7 +21,8 @@ def pagination_with_sort(allowed: tuple[str, ...], dynamic: tuple[str, ...] = ()
     """Build the pagination dependency for a list endpoint.
 
     `allowed` are the top-level fields it can be sorted by; `dynamic` the store-defined key kinds
-    (`attr`, `price`, `region`, `loc`) it additionally accepts, see `src.core.sorting.DYNAMIC_KINDS`.
+    (`attr`, `price`, `region_price`, `loc_price`, and `region`, `loc` to accept their deprecated spellings) it
+    additionally accepts, see `src.core.sorting.DYNAMIC_KINDS`.
     """
     description = (
         "Comma-separated sort fields, up to 3; a `-` prefix sorts descending (`-created_at,name`). "
@@ -30,10 +31,12 @@ def pagination_with_sort(allowed: tuple[str, ...], dynamic: tuple[str, ...] = ()
     )
     if dynamic:
         description += (
-            " `attr:`/`price:`/`region:`/`loc:` keys sort by a store-defined value (e.g. `-price:retail`, "
-            "`attr:weight`, `region:US:retail`); documents without it count as lowest, so come first ascending "
+            " `attr:`/`price:`/`region_price:`/`loc_price:` keys sort by a store-defined value (e.g. `-price:retail`, "
+            "`attr:weight`, `region_price:US:retail`); documents without it count as lowest, so come first ascending "
             "and last descending. Such sorts are not index-backed, and a key should hold a single value type."
         )
+    if any(kind in DEPRECATED_KINDS for kind in dynamic):
+        description += " `loc:` / `region:` are deprecated spellings of `loc_price:` / `region_price:`."
 
     def dependency(
         after: str | None = Query(None, description="Cursor for forward pagination"),
