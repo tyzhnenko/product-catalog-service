@@ -24,7 +24,7 @@ from src.domain.variants import DuplicateVariantOptionsError, VariantsService
 router = APIRouter(responses=ALIAS_REDIRECT_RESPONSES)
 
 SORT_FIELDS = ("title", "created_at", "updated_at")
-SORT_KEYS = ("attr", "price", "region", "loc")
+SORT_KEYS = ("attr", "price", "region_price", "loc_price", "region", "loc")
 
 
 def variant_filters(

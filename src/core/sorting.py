@@ -28,9 +28,12 @@ _CURSOR_SCALARS = frozenset({type(None), bool, int, float, str, datetime, Decima
 DYNAMIC_KINDS: dict[str, tuple[str, int]] = {
     "attr": ("attributes", 1),
     "price": ("price", 1),
-    "region": ("region_price", 2),
-    "loc": ("location_price", 2),
+    "region_price": ("region_price", 2),
+    "loc_price": ("location_price", 2),
 }
+
+# Old spellings, rewritten while parsing. A resource accepts one only if it lists it among its dynamic kinds.
+DEPRECATED_KINDS = {"region": "region_price", "loc": "loc_price"}
 
 
 @dataclass(frozen=True)
@@ -117,6 +120,8 @@ def parse_sort(raw: str | None, allowed: tuple[str, ...], dynamic: tuple[str, ..
         field = token[1:] if descending else token
         if not field:
             raise _invalid("Empty field name in `sort`")
+        if field.partition(":")[0] in dynamic:
+            field = _current_spelling(field)
         key = SortKey(field, descending) if field in allowed else _parse_dynamic(field, descending, dynamic)
         if key is None:
             raise _invalid(f"Unknown sort field: {field!r}. Allowed: {describe_sort(allowed, dynamic)}")
@@ -131,8 +136,20 @@ def parse_sort(raw: str | None, allowed: tuple[str, ...], dynamic: tuple[str, ..
 
 def describe_sort(allowed: tuple[str, ...], dynamic: tuple[str, ...] = ()) -> str:
     """Human-readable list of the accepted sort fields, for error messages and the OpenAPI description."""
-    forms = {"attr": "attr:<key>", "price": "price:<key>", "region": "region:<code>:<key>", "loc": "loc:<id>:<key>"}
-    return ", ".join([*allowed, *(forms[kind] for kind in dynamic)])
+    forms = {
+        "attr": "attr:<key>",
+        "price": "price:<key>",
+        "region_price": "region_price:<code>:<key>",
+        "loc_price": "loc_price:<id>:<key>",
+    }
+    return ", ".join([*allowed, *(forms[kind] for kind in dynamic if kind not in DEPRECATED_KINDS)])
+
+
+def _current_spelling(token: str) -> str:
+    """Rewrite a deprecated kind in one `sort` token (`-loc:<id>:<key>` -> `-loc_price:<id>:<key>`)."""
+    sign = "-" if token.startswith("-") else ""
+    kind, colon, rest = token.removeprefix(sign).partition(":")
+    return sign + DEPRECATED_KINDS.get(kind, kind) + colon + rest
 
 
 def _parse_dynamic(field: str, descending: bool, dynamic: tuple[str, ...]) -> SortKey | None:
@@ -250,6 +267,7 @@ def decode_sort_cursor(cursor: str, spec: SortSpec) -> tuple[list[Any], Pydantic
             if not all(_is_cursor_scalar(v) for v in payload["v"]):
                 raise ValueError("cursor values must be scalars")
             signature, values, cursor_id = payload["s"], payload["v"], PydanticObjectId(payload["id"])
+            signature = ",".join(_current_spelling(token) for token in signature.split(","))
     except Exception as ex:
         raise HTTPException(status_code=400, detail="Invalid cursor") from ex
 

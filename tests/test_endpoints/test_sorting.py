@@ -310,14 +310,16 @@ class TestSortKeysWiring:
         "price": "price:k",
         "region": "region:US:k",
         "loc": "loc:6abedce6bcfd2edaecdf5d0a:k",
+        "region_price": "region_price:US:k",
+        "loc_price": "loc_price:6abedce6bcfd2edaecdf5d0a:k",
     }
     ACCEPTED = {
         "stores": set(),
         "categories": {"attr"},
         "locations": {"attr"},
         "products": {"attr"},
-        "variants": {"attr", "price", "region", "loc"},
-        "bundles": {"attr", "price", "region", "loc"},
+        "variants": {"attr", "price", "region", "loc", "region_price", "loc_price"},
+        "bundles": {"attr", "price", "region", "loc", "region_price", "loc_price"},
     }
 
     @pytest.fixture
@@ -339,6 +341,79 @@ class TestSortKeysWiring:
     def test_kind_accepted_only_where_enabled(self, api_client, urls, resource, kind):
         response = api_client.get(urls[resource], params={"sort": self.SAMPLES[kind]})
         assert response.status_code == (200 if kind in self.ACCEPTED[resource] else 422), response.text
+
+
+SPELLINGS = [
+    ("loc_price:{loc}:retail", "loc:{loc}:retail"),
+    ("region_price:US:retail", "region:US:retail"),
+]
+
+
+class TestPriceMapSortSpellings:
+    """`loc_price:` / `region_price:` and their deprecated spellings `loc:` / `region:`."""
+
+    @pytest.fixture(params=["variants", "bundles"])
+    def listing(self, api_client, store, request):
+        """Create items "a", "b", "c" priced 30, 10 and 20 both at a location and in the US.
+
+        Returns the list URL, the item name field and the location id.
+        """
+        location = api_client.post(f"/api/v1/locations/{store['id']}", json={"name": "L", "attributes": {}}).json()
+        if request.param == "variants":
+            product = api_client.post(
+                f"/api/v1/products/{store['id']}", json={"name": "P", "tags": ["t"], "attributes": {}}
+            ).json()
+            url = f"/api/v1/variants/{store['id']}/{product['id']}"
+        else:
+            url = f"/api/v1/bundles/{store['id']}"
+        for name, price in [("a", "30"), ("b", "10"), ("c", "20")]:
+            payload = {"location_price": {location["id"]: _price(price)}, "region_price": {"US": _price(price)}}
+            if request.param == "variants":
+                payload |= {"title": name, "options": [{"name": "Size", "value": name}]}
+            else:
+                payload |= {"name": name}
+            response = api_client.post(url, json=payload)
+            assert response.status_code == 200, response.text
+        return url, "title" if request.param == "variants" else "name", location["id"]
+
+    @pytest.mark.parametrize(("new", "old"), SPELLINGS)
+    @pytest.mark.parametrize(("sign", "order"), [("", ["b", "c", "a"]), ("-", ["a", "c", "b"])])
+    def test_both_spellings_give_the_same_order(self, api_client, listing, new, old, sign, order):
+        url, field, loc = listing
+        for key in (new, old):
+            assert _titles(api_client.get(url, params={"sort": sign + key.format(loc=loc)}), field) == order
+
+    @pytest.mark.parametrize(("new", "old"), SPELLINGS)
+    def test_cursor_works_with_either_spelling(self, api_client, listing, new, old):
+        url, field, loc = listing
+        for issued, used in [(old.format(loc=loc), new.format(loc=loc)), (new.format(loc=loc), old.format(loc=loc))]:
+            page = api_client.get(url, params={"sort": issued, "limit": 2}).json()
+            nxt = api_client.get(url, params={"sort": used, "limit": 2, "after": page["end_cursor"]})
+            assert _titles(nxt, field) == ["a"]
+
+    @pytest.mark.parametrize(("new", "old"), SPELLINGS)
+    def test_cursor_of_an_unrelated_sort_returns_400(self, api_client, listing, new, old):
+        url, _, loc = listing
+        page = api_client.get(url, params={"sort": "price:retail", "limit": 2}).json()
+        for key in (new, old, f"-{new}"):
+            response = api_client.get(url, params={"sort": key.format(loc=loc), "after": page["end_cursor"]})
+            assert response.status_code == 400
+
+    @pytest.mark.parametrize(("new", "old"), SPELLINGS)
+    def test_both_spellings_together_are_a_duplicate(self, api_client, listing, new, old):
+        url, _, loc = listing
+        response = api_client.get(url, params={"sort": f"{old},{new}".format(loc=loc)})
+        assert response.status_code == 422
+        assert "Duplicate" in response.json()["detail"]
+
+    @pytest.mark.parametrize("resource", ["variants/{store_id}/{product_id}", "bundles/{store_id}"])
+    def test_sort_description_marks_old_spellings_deprecated(self, api_client, resource):
+        operation = api_client.get("/openapi.json").json()["paths"][f"/api/v1/{resource}"]["get"]
+        (sort,) = [p for p in operation["parameters"] if p["name"] == "sort"]
+        assert "loc_price:<id>:<key>" in sort["description"]
+        assert "region_price:<code>:<key>" in sort["description"]
+        assert "`loc:` / `region:` are deprecated" in sort["description"]
+        assert not sort.get("deprecated")
 
 
 class TestSortKeysPerResource:

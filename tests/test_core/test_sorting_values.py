@@ -82,8 +82,8 @@ class TestSortKeyAndSpec:
 
 class TestDescribeSort:
     def test_lists_static_then_dynamic_forms(self):
-        assert describe_sort(("name",), ("attr", "price", "region", "loc")) == (
-            "name, attr:<key>, price:<key>, region:<code>:<key>, loc:<id>:<key>"
+        assert describe_sort(("name",), ("attr", "price", "region_price", "loc_price", "region", "loc")) == (
+            "name, attr:<key>, price:<key>, region_price:<code>:<key>, loc_price:<id>:<key>"
         )
 
     def test_static_only(self):

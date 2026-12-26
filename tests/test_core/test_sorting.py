@@ -102,6 +102,14 @@ class TestSortCursor:
                 decode_sort_cursor(cursor, other)
             assert exc.value.status_code == 400
 
+    def test_cursor_signed_with_a_deprecated_spelling_is_accepted(self):
+        """Cursors handed out before the rename carry `loc:` / `region:` in their signature."""
+        spec = parse_sort("-region:US:k", ALLOWED, ("region", "region_price"))
+        oid = PydanticObjectId()
+        payload = {"s": "-region:US:k", "v": [1], "id": oid}
+        cursor = base64.urlsafe_b64encode(json_util.dumps(payload).encode()).decode()
+        assert decode_sort_cursor(cursor, spec) == ([1], oid)
+
     def test_legacy_cursor_with_explicit_sort_raises_400(self):
         cursor = encode_sort_cursor(DEFAULT_SORT, SimpleNamespace(id=PydanticObjectId()))
         with pytest.raises(HTTPException) as exc:
@@ -201,17 +209,19 @@ class TestDynamicSortKeys:
         ("raw", "path"),
         [
             ("price:retail", "price.retail.value"),
-            ("region:US:retail", "region_price.US.retail.value"),
-            ("loc:abc123:retail", "location_price.abc123.retail.value"),
+            ("region_price:US:retail", "region_price.US.retail.value"),
+            ("loc_price:abc123:retail", "location_price.abc123.retail.value"),
         ],
     )
     def test_price_keys(self, raw, path):
-        assert parse_sort(raw, ALLOWED, ("price", "region", "loc")).keys[0].path == path
+        assert parse_sort(raw, ALLOWED, ("price", "region_price", "loc_price")).keys[0].path == path
 
-    @pytest.mark.parametrize("raw", ["attr:", "attr:a.b", "attr:$x", "region:US", "region:US:", "loc::k"])
+    @pytest.mark.parametrize(
+        "raw", ["attr:", "attr:a.b", "attr:$x", "region_price:US", "region_price:US:", "loc_price::k"]
+    )
     def test_malformed_raises_422(self, raw):
         with pytest.raises(HTTPException) as exc:
-            parse_sort(raw, ALLOWED, ("attr", "region", "loc"))
+            parse_sort(raw, ALLOWED, ("attr", "region_price", "loc_price"))
         assert exc.value.status_code == 422
 
     def test_kind_not_enabled_for_resource_raises_422(self):
