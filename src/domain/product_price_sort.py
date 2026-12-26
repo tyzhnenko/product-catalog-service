@@ -24,10 +24,23 @@ class PricedProduct:
     price: Decimal128
 
 
-def variant_match(store_id: StoreID, price_path: str) -> dict[str, Any]:
-    """Find filter selecting the Matching variants that have an entry at `price_path`."""
-    # `$and`, so that other conditions on `price_path` can't overwrite the presence check
-    return {"$and": [{"store_id": store_id, "deleted_at": None}, {price_path: {"$exists": True}}]}
+def variant_match(
+    store_id: StoreID,
+    price_path: str,
+    variant_filters: dict[str, Any] | None,
+    product_ids: list[PydanticObjectId] | None,
+) -> dict[str, Any]:
+    """Find filter selecting the Matching variants that have an entry at `price_path`.
+
+    `product_ids`, if not None, limits them to the variants of those products.
+    """
+    conditions: list[dict[str, Any]] = [{"store_id": store_id, "deleted_at": None}, {price_path: {"$exists": True}}]
+    if variant_filters:
+        conditions.append(variant_filters)
+    if product_ids is not None:
+        conditions.append({"product_id": {"$in": product_ids}})
+    # `$and`, so that a filter on `price_path` and the presence check can't overwrite each other
+    return {"$and": conditions}
 
 
 def effective_price(price_path: str) -> dict[str, Any]:
@@ -36,12 +49,18 @@ def effective_price(price_path: str) -> dict[str, Any]:
 
 
 async def lowest_price_page(
-    store_id: StoreID, key: SortKey, after: str | None, before: str | None, limit: int
+    store_id: StoreID,
+    key: SortKey,
+    after: str | None,
+    before: str | None,
+    limit: int,
+    variant_filters: dict[str, Any] | None = None,
+    product_ids: list[PydanticObjectId] | None = None,
 ) -> KeysetPage[PricedProduct]:
     """Page through the priced products in the order of `key`, a price-map sort key."""
     price_path = key.path.removesuffix(".value")
     # A find, so that Beanie encodes the match values (e.g. `Decimal`) the way they are stored
-    variants = VariantModel.find(variant_match(store_id, price_path))
+    variants = VariantModel.find(variant_match(store_id, price_path, variant_filters, product_ids))
     grouped: list[dict[str, Any]] = [
         {"$group": {"_id": "$product_id", "price": {"$min": effective_price(price_path)}}},
         {"$match": {"price": {"$ne": None}}},
