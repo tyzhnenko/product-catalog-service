@@ -230,11 +230,14 @@ def sync_detailed(
         limit (int | Unset):  Default: 20.
         sort (None | str | Unset): Comma-separated sort fields, up to 3; a `-` prefix sorts
             descending (`-created_at,name`). Allowed: name, status, created_at, updated_at,
-            attr:<key>. Defaults to creation order. A cursor is only valid with the `sort` it was
-            issued for. `attr:`/`price:`/`region:`/`loc:` keys sort by a store-defined value (e.g.
-            `-price:retail`, `attr:weight`, `region:US:retail`); documents without it count as lowest,
-            so come first ascending and last descending. Such sorts are not index-backed, and a key
-            should hold a single value type.
+            attr:<key>, price:<key>, region_price:<code>:<key>, loc_price:<id>:<key>. Defaults to
+            creation order. A cursor is only valid with the `sort` it was issued for. `attr:<key>`
+            sorts by the product's own attribute (e.g. `attr:weight`); products without it count as
+            lowest, so come first ascending and last descending. `price:`/`loc_price:`/`region_price:`
+            keys sort by the lowest price under that key among the product's variants matching the
+            variant filters (e.g. `price:retail`, `-region_price:US:retail`); products without such a
+            price are not listed, and such a key must be the only `sort` field. Dynamic-key sorts are
+            not index-backed, and an `attr:` key should hold a single value type.
         attrs (list[str] | Unset): Product attribute filters in 'key:value' format. Repeat for
             multiple values. Same key = OR, different keys = AND. Prefix the value with '>', '>=', '<'
             or '<=' for a numeric or ISO 8601 date range, e.g. 'weight:>=200'. Prefix the value with
@@ -330,11 +333,14 @@ def sync(
         limit (int | Unset):  Default: 20.
         sort (None | str | Unset): Comma-separated sort fields, up to 3; a `-` prefix sorts
             descending (`-created_at,name`). Allowed: name, status, created_at, updated_at,
-            attr:<key>. Defaults to creation order. A cursor is only valid with the `sort` it was
-            issued for. `attr:`/`price:`/`region:`/`loc:` keys sort by a store-defined value (e.g.
-            `-price:retail`, `attr:weight`, `region:US:retail`); documents without it count as lowest,
-            so come first ascending and last descending. Such sorts are not index-backed, and a key
-            should hold a single value type.
+            attr:<key>, price:<key>, region_price:<code>:<key>, loc_price:<id>:<key>. Defaults to
+            creation order. A cursor is only valid with the `sort` it was issued for. `attr:<key>`
+            sorts by the product's own attribute (e.g. `attr:weight`); products without it count as
+            lowest, so come first ascending and last descending. `price:`/`loc_price:`/`region_price:`
+            keys sort by the lowest price under that key among the product's variants matching the
+            variant filters (e.g. `price:retail`, `-region_price:US:retail`); products without such a
+            price are not listed, and such a key must be the only `sort` field. Dynamic-key sorts are
+            not index-backed, and an `attr:` key should hold a single value type.
         attrs (list[str] | Unset): Product attribute filters in 'key:value' format. Repeat for
             multiple values. Same key = OR, different keys = AND. Prefix the value with '>', '>=', '<'
             or '<=' for a numeric or ISO 8601 date range, e.g. 'weight:>=200'. Prefix the value with
@@ -424,11 +430,14 @@ async def asyncio_detailed(
         limit (int | Unset):  Default: 20.
         sort (None | str | Unset): Comma-separated sort fields, up to 3; a `-` prefix sorts
             descending (`-created_at,name`). Allowed: name, status, created_at, updated_at,
-            attr:<key>. Defaults to creation order. A cursor is only valid with the `sort` it was
-            issued for. `attr:`/`price:`/`region:`/`loc:` keys sort by a store-defined value (e.g.
-            `-price:retail`, `attr:weight`, `region:US:retail`); documents without it count as lowest,
-            so come first ascending and last descending. Such sorts are not index-backed, and a key
-            should hold a single value type.
+            attr:<key>, price:<key>, region_price:<code>:<key>, loc_price:<id>:<key>. Defaults to
+            creation order. A cursor is only valid with the `sort` it was issued for. `attr:<key>`
+            sorts by the product's own attribute (e.g. `attr:weight`); products without it count as
+            lowest, so come first ascending and last descending. `price:`/`loc_price:`/`region_price:`
+            keys sort by the lowest price under that key among the product's variants matching the
+            variant filters (e.g. `price:retail`, `-region_price:US:retail`); products without such a
+            price are not listed, and such a key must be the only `sort` field. Dynamic-key sorts are
+            not index-backed, and an `attr:` key should hold a single value type.
         attrs (list[str] | Unset): Product attribute filters in 'key:value' format. Repeat for
             multiple values. Same key = OR, different keys = AND. Prefix the value with '>', '>=', '<'
             or '<=' for a numeric or ISO 8601 date range, e.g. 'weight:>=200'. Prefix the value with
@@ -522,11 +531,14 @@ async def asyncio(
         limit (int | Unset):  Default: 20.
         sort (None | str | Unset): Comma-separated sort fields, up to 3; a `-` prefix sorts
             descending (`-created_at,name`). Allowed: name, status, created_at, updated_at,
-            attr:<key>. Defaults to creation order. A cursor is only valid with the `sort` it was
-            issued for. `attr:`/`price:`/`region:`/`loc:` keys sort by a store-defined value (e.g.
-            `-price:retail`, `attr:weight`, `region:US:retail`); documents without it count as lowest,
-            so come first ascending and last descending. Such sorts are not index-backed, and a key
-            should hold a single value type.
+            attr:<key>, price:<key>, region_price:<code>:<key>, loc_price:<id>:<key>. Defaults to
+            creation order. A cursor is only valid with the `sort` it was issued for. `attr:<key>`
+            sorts by the product's own attribute (e.g. `attr:weight`); products without it count as
+            lowest, so come first ascending and last descending. `price:`/`loc_price:`/`region_price:`
+            keys sort by the lowest price under that key among the product's variants matching the
+            variant filters (e.g. `price:retail`, `-region_price:US:retail`); products without such a
+            price are not listed, and such a key must be the only `sort` field. Dynamic-key sorts are
+            not index-backed, and an `attr:` key should hold a single value type.
         attrs (list[str] | Unset): Product attribute filters in 'key:value' format. Repeat for
             multiple values. Same key = OR, different keys = AND. Prefix the value with '>', '>=', '<'
             or '<=' for a numeric or ISO 8601 date range, e.g. 'weight:>=200'. Prefix the value with

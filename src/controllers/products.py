@@ -19,7 +19,7 @@ from src.domain.types.variants import PartialProductWithVariants, ProductWithVar
 router = APIRouter(responses=ALIAS_REDIRECT_RESPONSES)
 
 SORT_FIELDS = ("name", "status", "created_at", "updated_at")
-SORT_KEYS = ("attr",)
+SORT_KEYS = ("attr", "price", "region_price", "loc_price")
 
 
 @dataclass
@@ -131,7 +131,7 @@ class IncludeParams:
 async def list_products(
     store_id: StoreRef,
     service: Annotated[ProductsService, Depends(ProductsService)],
-    pagination: Annotated[PaginationParams, Depends(pagination_with_sort(SORT_FIELDS, SORT_KEYS))],
+    pagination: Annotated[PaginationParams, Depends(pagination_with_sort(SORT_FIELDS, SORT_KEYS, variant_prices=True))],
     filters: Annotated[ProductFilters, Depends(product_filters)],
     fields: Annotated[FieldsParams, Depends()],
     include: Annotated[IncludeParams, Depends()],

@@ -182,11 +182,13 @@ def sync_detailed(
         limit (int | Unset):  Default: 20.
         sort (None | str | Unset): Comma-separated sort fields, up to 3; a `-` prefix sorts
             descending (`-created_at,name`). Allowed: title, created_at, updated_at, attr:<key>,
-            price:<key>, region:<code>:<key>, loc:<id>:<key>. Defaults to creation order. A cursor is
-            only valid with the `sort` it was issued for. `attr:`/`price:`/`region:`/`loc:` keys sort
-            by a store-defined value (e.g. `-price:retail`, `attr:weight`, `region:US:retail`);
-            documents without it count as lowest, so come first ascending and last descending. Such
-            sorts are not index-backed, and a key should hold a single value type.
+            price:<key>, region_price:<code>:<key>, loc_price:<id>:<key>. Defaults to creation order.
+            A cursor is only valid with the `sort` it was issued for.
+            `attr:`/`price:`/`region_price:`/`loc_price:` keys sort by a store-defined value (e.g.
+            `-price:retail`, `attr:weight`, `region_price:US:retail`); documents without it count as
+            lowest, so come first ascending and last descending. Such sorts are not index-backed, and
+            a key should hold a single value type. `loc:` / `region:` are deprecated spellings of
+            `loc_price:` / `region_price:`.
         attrs (list[str] | Unset): Attribute filters in 'key:value' format. Repeat for multiple
             values. Same key = OR, different keys = AND. Prefix the value with '>', '>=', '<' or '<='
             for a numeric or ISO 8601 date range, e.g. 'weight:>=200'. Prefix the value with '!' to
@@ -270,11 +272,13 @@ def sync(
         limit (int | Unset):  Default: 20.
         sort (None | str | Unset): Comma-separated sort fields, up to 3; a `-` prefix sorts
             descending (`-created_at,name`). Allowed: title, created_at, updated_at, attr:<key>,
-            price:<key>, region:<code>:<key>, loc:<id>:<key>. Defaults to creation order. A cursor is
-            only valid with the `sort` it was issued for. `attr:`/`price:`/`region:`/`loc:` keys sort
-            by a store-defined value (e.g. `-price:retail`, `attr:weight`, `region:US:retail`);
-            documents without it count as lowest, so come first ascending and last descending. Such
-            sorts are not index-backed, and a key should hold a single value type.
+            price:<key>, region_price:<code>:<key>, loc_price:<id>:<key>. Defaults to creation order.
+            A cursor is only valid with the `sort` it was issued for.
+            `attr:`/`price:`/`region_price:`/`loc_price:` keys sort by a store-defined value (e.g.
+            `-price:retail`, `attr:weight`, `region_price:US:retail`); documents without it count as
+            lowest, so come first ascending and last descending. Such sorts are not index-backed, and
+            a key should hold a single value type. `loc:` / `region:` are deprecated spellings of
+            `loc_price:` / `region_price:`.
         attrs (list[str] | Unset): Attribute filters in 'key:value' format. Repeat for multiple
             values. Same key = OR, different keys = AND. Prefix the value with '>', '>=', '<' or '<='
             for a numeric or ISO 8601 date range, e.g. 'weight:>=200'. Prefix the value with '!' to
@@ -349,11 +353,13 @@ async def asyncio_detailed(
         limit (int | Unset):  Default: 20.
         sort (None | str | Unset): Comma-separated sort fields, up to 3; a `-` prefix sorts
             descending (`-created_at,name`). Allowed: title, created_at, updated_at, attr:<key>,
-            price:<key>, region:<code>:<key>, loc:<id>:<key>. Defaults to creation order. A cursor is
-            only valid with the `sort` it was issued for. `attr:`/`price:`/`region:`/`loc:` keys sort
-            by a store-defined value (e.g. `-price:retail`, `attr:weight`, `region:US:retail`);
-            documents without it count as lowest, so come first ascending and last descending. Such
-            sorts are not index-backed, and a key should hold a single value type.
+            price:<key>, region_price:<code>:<key>, loc_price:<id>:<key>. Defaults to creation order.
+            A cursor is only valid with the `sort` it was issued for.
+            `attr:`/`price:`/`region_price:`/`loc_price:` keys sort by a store-defined value (e.g.
+            `-price:retail`, `attr:weight`, `region_price:US:retail`); documents without it count as
+            lowest, so come first ascending and last descending. Such sorts are not index-backed, and
+            a key should hold a single value type. `loc:` / `region:` are deprecated spellings of
+            `loc_price:` / `region_price:`.
         attrs (list[str] | Unset): Attribute filters in 'key:value' format. Repeat for multiple
             values. Same key = OR, different keys = AND. Prefix the value with '>', '>=', '<' or '<='
             for a numeric or ISO 8601 date range, e.g. 'weight:>=200'. Prefix the value with '!' to
@@ -435,11 +441,13 @@ async def asyncio(
         limit (int | Unset):  Default: 20.
         sort (None | str | Unset): Comma-separated sort fields, up to 3; a `-` prefix sorts
             descending (`-created_at,name`). Allowed: title, created_at, updated_at, attr:<key>,
-            price:<key>, region:<code>:<key>, loc:<id>:<key>. Defaults to creation order. A cursor is
-            only valid with the `sort` it was issued for. `attr:`/`price:`/`region:`/`loc:` keys sort
-            by a store-defined value (e.g. `-price:retail`, `attr:weight`, `region:US:retail`);
-            documents without it count as lowest, so come first ascending and last descending. Such
-            sorts are not index-backed, and a key should hold a single value type.
+            price:<key>, region_price:<code>:<key>, loc_price:<id>:<key>. Defaults to creation order.
+            A cursor is only valid with the `sort` it was issued for.
+            `attr:`/`price:`/`region_price:`/`loc_price:` keys sort by a store-defined value (e.g.
+            `-price:retail`, `attr:weight`, `region_price:US:retail`); documents without it count as
+            lowest, so come first ascending and last descending. Such sorts are not index-backed, and
+            a key should hold a single value type. `loc:` / `region:` are deprecated spellings of
+            `loc_price:` / `region_price:`.
         attrs (list[str] | Unset): Attribute filters in 'key:value' format. Repeat for multiple
             values. Same key = OR, different keys = AND. Prefix the value with '>', '>=', '<' or '<='
             for a numeric or ISO 8601 date range, e.g. 'weight:>=200'. Prefix the value with '!' to

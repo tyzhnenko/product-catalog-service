@@ -28,9 +28,15 @@ _CURSOR_SCALARS = frozenset({type(None), bool, int, float, str, datetime, Decima
 DYNAMIC_KINDS: dict[str, tuple[str, int]] = {
     "attr": ("attributes", 1),
     "price": ("price", 1),
-    "region": ("region_price", 2),
-    "loc": ("location_price", 2),
+    "region_price": ("region_price", 2),
+    "loc_price": ("location_price", 2),
 }
+
+# Old spellings, rewritten while parsing. A resource accepts one only if it lists it among its dynamic kinds.
+DEPRECATED_KINDS = {"region": "region_price", "loc": "loc_price"}
+
+# Every dynamic map but the attributes holds prices
+_PRICE_ROOTS = frozenset(root for kind, (root, _) in DYNAMIC_KINDS.items() if kind != "attr")
 
 
 @dataclass(frozen=True)
@@ -55,6 +61,16 @@ class SortKey:
     def root(self) -> str:
         """Top-level document field the value lives in; this is what must be fetched under a projection."""
         return self.path.split(".", 1)[0]
+
+    @property
+    def is_price(self) -> bool:
+        """Whether this key sorts by a price map."""
+        return self.root in _PRICE_ROOTS
+
+    @property
+    def entry_path(self) -> str:
+        """For a dynamic key, the path of the map entry holding the sorted value."""
+        return self.path.rsplit(".", 1)[0]
 
     def __str__(self) -> str:
         return f"-{self.field}" if self.descending else self.field
@@ -92,6 +108,25 @@ class SortSpec:
         """Beanie `.sort(...)` arguments; `reverse` flips every direction (used for `before` paging)."""
         return [("+" if descending == reverse else "-") + path for path, descending, _ in self.columns]
 
+    def sort_document(self, reverse: bool = False) -> dict[str, int]:
+        """`sort_args` as an aggregation `$sort` document."""
+        return {path: 1 if descending == reverse else -1 for path, descending, _ in self.columns}
+
+    def price_key(self) -> SortKey | None:
+        """Return the first key sorting by a price map, if any."""
+        return next((key for key in self.keys if key.is_price), None)
+
+    def require_lone_price_key(self) -> None:
+        """Check the rule of resources that take prices from their variants: a price key sorts alone.
+
+        Raises:
+            HTTPException: 422 if a price-map key is combined with any other key.
+
+        """
+        key = self.price_key()
+        if key is not None and len(self.keys) > 1:
+            raise _invalid(f"`{key.field}` must be the only `sort` field")
+
 
 DEFAULT_SORT = SortSpec()
 
@@ -117,6 +152,8 @@ def parse_sort(raw: str | None, allowed: tuple[str, ...], dynamic: tuple[str, ..
         field = token[1:] if descending else token
         if not field:
             raise _invalid("Empty field name in `sort`")
+        if field.partition(":")[0] in dynamic:
+            field = _current_spelling(field)
         key = SortKey(field, descending) if field in allowed else _parse_dynamic(field, descending, dynamic)
         if key is None:
             raise _invalid(f"Unknown sort field: {field!r}. Allowed: {describe_sort(allowed, dynamic)}")
@@ -131,8 +168,20 @@ def parse_sort(raw: str | None, allowed: tuple[str, ...], dynamic: tuple[str, ..
 
 def describe_sort(allowed: tuple[str, ...], dynamic: tuple[str, ...] = ()) -> str:
     """Human-readable list of the accepted sort fields, for error messages and the OpenAPI description."""
-    forms = {"attr": "attr:<key>", "price": "price:<key>", "region": "region:<code>:<key>", "loc": "loc:<id>:<key>"}
-    return ", ".join([*allowed, *(forms[kind] for kind in dynamic)])
+    forms = {
+        "attr": "attr:<key>",
+        "price": "price:<key>",
+        "region_price": "region_price:<code>:<key>",
+        "loc_price": "loc_price:<id>:<key>",
+    }
+    return ", ".join([*allowed, *(forms[kind] for kind in dynamic if kind not in DEPRECATED_KINDS)])
+
+
+def _current_spelling(token: str) -> str:
+    """Rewrite a deprecated kind in one `sort` token (`-loc:<id>:<key>` -> `-loc_price:<id>:<key>`)."""
+    sign = "-" if token.startswith("-") else ""
+    kind, colon, rest = token.removeprefix(sign).partition(":")
+    return sign + DEPRECATED_KINDS.get(kind, kind) + colon + rest
 
 
 def _parse_dynamic(field: str, descending: bool, dynamic: tuple[str, ...]) -> SortKey | None:
@@ -250,6 +299,7 @@ def decode_sort_cursor(cursor: str, spec: SortSpec) -> tuple[list[Any], Pydantic
             if not all(_is_cursor_scalar(v) for v in payload["v"]):
                 raise ValueError("cursor values must be scalars")
             signature, values, cursor_id = payload["s"], payload["v"], PydanticObjectId(payload["id"])
+            signature = ",".join(_current_spelling(token) for token in signature.split(","))
     except Exception as ex:
         raise HTTPException(status_code=400, detail="Invalid cursor") from ex
 

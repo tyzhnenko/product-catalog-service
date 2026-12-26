@@ -37,6 +37,13 @@ class TestPaginationWithSort:
         assert "name, created_at, attr:<key>" in description
         assert "not index-backed" in description
 
+    def test_description_of_variant_price_keys(self):
+        dependency = pagination_with_sort(("name",), ("attr", "price"), variant_prices=True)
+        description = inspect.signature(dependency).parameters["sort"].default.description
+        assert "products without such a price are not listed" in description
+        assert "must be the only `sort` field" in description
+        assert "documents without it" not in description
+
     def test_description_omits_dynamic_notes_without_dynamic_kinds(self):
         description = inspect.signature(pagination_with_sort(("name",))).parameters["sort"].default.description
         assert "name" in description
