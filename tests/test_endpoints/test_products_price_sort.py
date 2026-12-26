@@ -1,4 +1,6 @@
 # ruff: noqa: S101, D100, D101, D102, D103
+from datetime import UTC, datetime
+
 import pytest
 from beanie import PydanticObjectId
 
@@ -158,3 +160,87 @@ class TestPriceSortValidation:
         response = api_client.get(f"/api/v1/products/{PydanticObjectId()}", params={"sort": "price:retail"})
 
         assert response.status_code == 404
+
+
+def walk(api_client, store_id, **params):
+    """Follow `end_cursor` from the first page to the last; return every page."""
+    pages = [list_products(api_client, store_id, **params)]
+    while pages[-1]["has_next"]:
+        pages.append(list_products(api_client, store_id, **params, after=pages[-1]["end_cursor"]))
+    return pages
+
+
+class TestPriceSortFields:
+    def test_returns_only_requested_fields_in_sort_order(self, api_client, store, priced_products):
+        body = list_products(api_client, store["id"], sort="price:retail", fields="name")
+
+        assert body["items"] == [
+            {"id": priced_products[i]["id"], "name": priced_products[i]["name"]} for i in (1, 0, 3, 4)
+        ]
+
+    def test_excluded_fields_are_left_out_as_on_the_unsorted_listing(self, api_client, store, priced_products):
+        unsorted = list_products(api_client, store["id"], fields="-name,-tags")["items"]
+
+        items = list_products(api_client, store["id"], sort="price:retail", fields="-name,-tags")["items"]
+
+        by_id = {item["id"]: item for item in unsorted}
+        assert items == [by_id[priced_products[i]["id"]] for i in (1, 0, 3, 4)]
+
+    def test_cursors_page_both_ways(self, api_client, store, priced_products):
+        params = {"sort": "-price:retail", "fields": "brand", "limit": 3}
+        first, second = walk(api_client, store["id"], **params)
+        back = list_products(api_client, store["id"], **params, before=second["start_cursor"])
+
+        ids = [priced_products[i]["id"] for i in (4, 3, 0, 1)]
+        assert [item["id"] for item in first["items"] + second["items"]] == ids
+        assert back["items"] == first["items"]
+
+
+class TestPriceSortIncludeVariants:
+    def test_embeds_every_live_variant(self, api_client, store, priced_products):
+        items = list_products(api_client, store["id"], sort="price:retail", include="variants")["items"]
+
+        # `a` also has an unpriced variant, which doesn't match the sort but is still embedded
+        expected = [{v["id"] for v in priced_products[i]["variants"]} for i in (1, 0, 3, 4)]
+        assert [{v["id"] for v in item["variants"]} for item in items] == expected
+
+    def test_composes_with_fields(self, api_client, store, priced_products):
+        items = list_products(api_client, store["id"], sort="price:retail", include="variants", fields="name")["items"]
+
+        assert [item["name"] for item in items] == ["b", "a", "tie", "c"]
+        assert [set(item) for item in items] == [{"id", "name", "variants"}] * 4
+        assert len(items[1]["variants"]) == 3
+
+
+class TestPriceSortMissingProducts:
+    """Live variants whose product the fetch doesn't return, as data written outside the API can leave them."""
+
+    @staticmethod
+    def delete_behind_the_api(raw_db, *products):
+        ids = [PydanticObjectId(product["id"]) for product in products]
+        raw_db["products"].update_many({"_id": {"$in": ids}}, {"$set": {"deleted_at": datetime.now(UTC)}})
+
+    def test_skipped_with_a_warning(self, api_client, store, priced_products, raw_db, caplog):
+        a = priced_products[0]
+        self.delete_behind_the_api(raw_db, a)
+
+        body = list_products(api_client, store["id"], sort="price:retail")
+
+        assert names(body) == ["b", "tie", "c"]
+        warnings = [record.getMessage() for record in caplog.records if record.levelname == "WARNING"]
+        assert any(a["id"] in message for message in warnings)
+
+    @pytest.mark.parametrize("fields", [None, "name"])
+    def test_next_page_continues_after_a_wholly_missing_page(self, api_client, store, priced_products, raw_db, fields):
+        self.delete_behind_the_api(raw_db, priced_products[1], priced_products[0])
+        params = {"sort": "price:retail", "limit": 2, "include": "variants"}
+        if fields:
+            params["fields"] = fields
+
+        first, second = walk(api_client, store["id"], **params)
+        back = list_products(api_client, store["id"], **params, before=second["start_cursor"])
+
+        assert first["items"] == []
+        assert first["has_next"]
+        assert names(second) == ["tie", "c"]
+        assert back["items"] == []
