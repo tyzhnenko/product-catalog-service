@@ -314,7 +314,7 @@ class TestSortKeysWiring:
         "stores": set(),
         "categories": {"attr"},
         "locations": {"attr"},
-        "products": {"attr", "price"},
+        "products": {"attr", "price", "region_price", "loc_price"},
         "variants": {"attr", "price", "region", "loc", "region_price", "loc_price"},
         "bundles": {"attr", "price", "region", "loc", "region_price", "loc_price"},
     }

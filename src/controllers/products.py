@@ -19,7 +19,7 @@ from src.domain.types.variants import PartialProductWithVariants, ProductWithVar
 router = APIRouter(responses=ALIAS_REDIRECT_RESPONSES)
 
 SORT_FIELDS = ("name", "status", "created_at", "updated_at")
-SORT_KEYS = ("attr", "price")
+SORT_KEYS = ("attr", "price", "region_price", "loc_price")
 
 
 @dataclass

@@ -158,3 +158,115 @@ class TestPriceSortValidation:
         response = api_client.get(f"/api/v1/products/{PydanticObjectId()}", params={"sort": "price:retail"})
 
         assert response.status_code == 404
+
+
+def create_location(api_client, store_id, name):
+    response = api_client.post(f"/api/v1/locations/{store_id}", json={"name": name, "attributes": {}})
+    assert response.status_code == 200, response.text
+    return response.json()["id"]
+
+
+@pytest.fixture(params=["loc_price", "region_price"])
+def scope(api_client, store, request):
+    """Return a scoped sort prefix and two builders of variant fields: priced in that scope, and in another one."""
+    if request.param == "loc_price":
+        field = "location_price"
+        here, there = (create_location(api_client, store["id"], name) for name in ("here", "there"))
+    else:
+        field, here, there = "region_price", "US", "DE"
+
+    def priced(at):
+        return lambda value: {field: {at: decimal_price(value)}}
+
+    return f"{request.param}:{here}", priced(here), priced(there)
+
+
+class TestPriceSortScopes:
+    @pytest.mark.parametrize(("sign", "expected"), [("", ["b", "tie", "a"]), ("-", ["a", "tie", "b"])])
+    def test_orders_by_lowest_price_in_the_scope_with_paging(self, api_client, store, scope, sign, expected):
+        prefix, here, there = scope
+        create_product(api_client, store["id"], "a", here("40"), here("30"), there("1"))
+        create_product(api_client, store["id"], "b", here("2.5"))
+        create_product(api_client, store["id"], "tie", here("10"), {"price": decimal_price("1")})
+        create_product(api_client, store["id"], "elsewhere", there("1"), {"price": decimal_price("1")})
+        params = {"sort": f"{sign}{prefix}:retail", "limit": 2}
+
+        first = list_products(api_client, store["id"], **params)
+        second = list_products(api_client, store["id"], **params, after=first["end_cursor"])
+        back = list_products(api_client, store["id"], **params, before=second["start_cursor"])
+
+        assert names(first) + names(second) == expected
+        assert names(back) == names(first)
+        assert first["total"] == second["total"] == 3
+        assert not second["has_next"]
+
+    @pytest.mark.parametrize(
+        "sort",
+        [
+            "loc:6abedce6bcfd2edaecdf5d0a:retail",
+            "region:US:retail",
+            "loc_price:retail",
+            "loc_price::retail",
+            "loc_price:a.b:retail",
+            "region_price:$US:retail",
+            "region_price:US",
+            "loc_price:6abedce6bcfd2edaecdf5d0a:retail,name",
+            "name,region_price:US:retail",
+        ],
+    )
+    def test_rejected_sort_returns_422(self, api_client, store, sort):
+        response = api_client.get(f"/api/v1/products/{store['id']}", params={"sort": sort})
+
+        assert response.status_code == 422
+
+
+def range_price(min_value, max_value):
+    """Build a price map holding one `decimal_range` price."""
+    return {"retail": {"type": "decimal_range", "name": "retail", "min_value": min_value, "max_value": max_value}}
+
+
+def quantity_price(value, min_quantity):
+    """Build a price map holding one `decimal_quantity` price."""
+    price = {"type": "decimal_quantity", "name": "retail", "min_quantity": min_quantity, "value": value}
+    return {"retail": price}
+
+
+@pytest.fixture(params=["price", "loc_price", "region_price"])
+def price_scope(api_client, store, request):
+    """Return the sort prefix of a scope and a builder of the variant fields holding a price map in it."""
+    if request.param == "price":
+        return "price", lambda prices: {"price": prices}
+    if request.param == "loc_price":
+        location = create_location(api_client, store["id"], "here")
+        return f"loc_price:{location}", lambda prices: {"location_price": {location: prices}}
+    return "region_price:US", lambda prices: {"region_price": {"US": prices}}
+
+
+class TestPriceSortPriceTypes:
+    def test_range_price_counts_by_its_min_value(self, api_client, store, price_scope):
+        prefix, at = price_scope
+        create_product(api_client, store["id"], "range", at(range_price("5", "100")))
+        create_product(api_client, store["id"], "plain", at(decimal_price("10")))
+        create_product(api_client, store["id"], "mixed", at(decimal_price("30")), at(range_price("2", "50")))
+
+        body = list_products(api_client, store["id"], sort=f"{prefix}:retail")
+
+        assert names(body) == ["mixed", "range", "plain"]
+
+    def test_quantity_price_counts_only_when_one_unit_can_be_bought(self, api_client, store, price_scope):
+        prefix, at = price_scope
+        create_product(api_client, store["id"], "from-one", at(quantity_price("5", min_quantity=1)))
+        create_product(api_client, store["id"], "from-zero", at(quantity_price("7", min_quantity=0)))
+        create_product(api_client, store["id"], "bulk-only", at(quantity_price("1", min_quantity=2)))
+        create_product(
+            api_client,
+            store["id"],
+            "bulk-cheaper",
+            at(decimal_price("6")),
+            at(quantity_price("1", min_quantity=10)),
+        )
+
+        body = list_products(api_client, store["id"], sort=f"{prefix}:retail")
+
+        assert names(body) == ["from-one", "bulk-cheaper", "from-zero"]
+        assert body["total"] == 3

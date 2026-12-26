@@ -32,7 +32,26 @@ def variant_match(store_id: StoreID, price_path: str) -> dict[str, Any]:
 
 def effective_price(price_path: str) -> dict[str, Any]:
     """Build the expression for what a variant's entry at `price_path` costs; null if it counts as no price."""
-    return {"$cond": [{"$eq": [f"${price_path}.type", "decimal"]}, f"${price_path}.value", None]}
+    price_type = f"${price_path}.type"
+    return {
+        "$switch": {
+            "branches": [
+                {"case": {"$eq": [price_type, "decimal"]}, "then": f"${price_path}.value"},
+                {"case": {"$eq": [price_type, "decimal_range"]}, "then": f"${price_path}.min_value"},
+                {
+                    # A price that needs more than one unit isn't what the product can be bought for
+                    "case": {
+                        "$and": [
+                            {"$eq": [price_type, "decimal_quantity"]},
+                            {"$lte": [f"${price_path}.min_quantity", 1]},
+                        ]
+                    },
+                    "then": f"${price_path}.value",
+                },
+            ],
+            "default": None,
+        }
+    }
 
 
 async def lowest_price_page(
