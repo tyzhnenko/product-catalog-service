@@ -445,6 +445,8 @@ class TestPriceSortScopes:
             "loc_price:a.b:retail",
             "region_price:$US:retail",
             "region_price:US",
+            "loc_price:*:retail",
+            "region_price:*:retail",
             "loc_price:6abedce6bcfd2edaecdf5d0a:retail,name",
             "name,region_price:US:retail",
         ],

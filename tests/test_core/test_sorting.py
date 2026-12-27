@@ -224,6 +224,13 @@ class TestDynamicSortKeys:
             parse_sort(raw, ALLOWED, ("attr", "region_price", "loc_price"))
         assert exc.value.status_code == 422
 
+    @pytest.mark.parametrize("raw", ["loc_price:*:k", "-region_price:*:k", "loc:*:k", "region:*:k"])
+    def test_wildcard_scope_raises_422(self, raw):
+        with pytest.raises(HTTPException) as exc:
+            parse_sort(raw, ALLOWED, ("region_price", "loc_price", "region", "loc"))
+        assert exc.value.status_code == 422
+        assert "not supported" in exc.value.detail
+
     def test_kind_not_enabled_for_resource_raises_422(self):
         with pytest.raises(HTTPException) as exc:
             parse_sort("price:retail", ALLOWED, ("attr",))
