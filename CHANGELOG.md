@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.14.0](https://github.com/tyzhnenko/product-catalog-service/compare/v0.13.0...v0.14.0) (2026-12-27)
+
+
+### Features
+
+* sort products by lowest variant price and rename loc and region sort kinds to loc_price and region_price ([#103](https://github.com/tyzhnenko/product-catalog-service/issues/103)) ([81094be](https://github.com/tyzhnenko/product-catalog-service/commit/81094be84249bb9e9a9f51184b090bd251603569))
+
+
+### Bug Fixes
+
+* reject wildcard scopes in price sort keys ([#104](https://github.com/tyzhnenko/product-catalog-service/issues/104)) ([206e9d6](https://github.com/tyzhnenko/product-catalog-service/commit/206e9d6f8f371c8ac933f5af2f6dad67a384879b))
+
+
+### Chores
+
+* **deps:** bump dnspython from 2.9.0 to 2.9.2 ([#99](https://github.com/tyzhnenko/product-catalog-service/issues/99)) ([8290273](https://github.com/tyzhnenko/product-catalog-service/commit/8290273c89266f237973a1f4f99c8df9b75c1956))
+
 ## [0.13.0](https://github.com/tyzhnenko/product-catalog-service/compare/v0.12.1...v0.13.0) (2026-12-12)
 
 
