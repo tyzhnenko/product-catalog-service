@@ -192,6 +192,9 @@ def _parse_dynamic(field: str, descending: bool, dynamic: tuple[str, ...]) -> So
     segments = rest.split(":", count - 1)
     if len(segments) != count or not all(valid_segment(segment) for segment in segments):
         raise _invalid(f"Malformed sort field: {field!r}. Expected {describe_sort((), (kind,))}")
+    # Never a real location id or country code, so taken literally it would silently match nothing
+    if "*" in segments[:-1]:
+        raise _invalid(f"Wildcards are not supported in `sort`: {field!r}. Expected {describe_sort((), (kind,))}")
     return SortKey(field, descending, path=".".join([root, *segments, "value"]), nullable=True)
 
 
